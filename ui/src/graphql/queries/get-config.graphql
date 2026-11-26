@@ -1,0 +1,37 @@
+query Config {
+  config {
+    server {
+      port
+    }
+
+    root {
+      name
+      path
+      tags
+    }
+
+    anchor {
+      name
+      path
+      tags
+    }
+
+    # anchorPolicy {
+    #   triggers
+    #   conditions
+    # }
+
+    nodes {
+      id
+      name
+      path
+    }
+
+    edges {
+      source
+      # triggers
+      # conditions
+      # actions
+    }
+  }
+}

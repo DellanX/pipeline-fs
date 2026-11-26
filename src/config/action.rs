@@ -1,4 +1,4 @@
-use async_graphql::SimpleObject;
+use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
 #[derive(
@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
     Serialize,
     Deserialize,
     SimpleObject,
+    InputObject,
 )]
+#[graphql(input_name = "ActionConfigInput")]
 pub struct ActionConfig {
     pub action_type: Option<String>,
     pub parameters: Option<serde_json::Value>,

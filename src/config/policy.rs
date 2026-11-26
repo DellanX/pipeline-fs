@@ -1,4 +1,4 @@
-use async_graphql::SimpleObject;
+use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{condition::ConditionConfig, trigger::TriggerConfig};
@@ -8,8 +8,10 @@ use crate::config::{condition::ConditionConfig, trigger::TriggerConfig};
     Clone,
     Serialize,
     Deserialize,
-    SimpleObject
+    SimpleObject,
+    InputObject,
 )]
+#[graphql(input_name = "PolicyConfigInput")]
 pub struct PolicyConfig {
     pub triggers: Vec<TriggerConfig>,
     pub conditions: Vec<ConditionConfig>

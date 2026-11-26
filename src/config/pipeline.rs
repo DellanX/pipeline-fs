@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use async_graphql::SimpleObject;
+use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
@@ -17,7 +17,9 @@ use crate::config::{
     Serialize,
     Deserialize,
     SimpleObject,
+    InputObject,
 )]
+#[graphql(input_name = "PipelineConfigInput")]
 pub struct PipelineConfig {
     pub server: ServerConfig,
     pub root: MountConfig,
@@ -68,6 +70,11 @@ impl PipelineConfig {
         ];
         paths.extend(self.nodes.iter().map(|n| n.mount_config()).collect::<Vec<MountConfig>>());
         paths
+    }
+
+    pub fn update_server(&mut self, server: ServerConfig) -> ServerConfig {
+        self.server = server.clone();
+        server
     }
 
     /// Validates that all move actions have target_stage >= current stage number

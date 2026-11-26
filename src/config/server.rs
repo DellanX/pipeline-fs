@@ -1,4 +1,4 @@
-use async_graphql::SimpleObject;
+use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
 
@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
     Serialize,
     Deserialize,
     SimpleObject,
+    InputObject
 )]
+#[graphql(input_name = "ServerConfigInput")]
 pub struct ServerConfig {
     pub port: Option<u16>,
 }

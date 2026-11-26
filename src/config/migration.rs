@@ -1,4 +1,4 @@
-use async_graphql::SimpleObject;
+use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
@@ -14,7 +14,9 @@ use crate::config::{
     Serialize,
     Deserialize,
     SimpleObject,
+    InputObject,
 )]
+#[graphql(input_name = "MigrationConfigInput")]
 pub struct MigrationConfig {
     pub source: String,
     pub triggers: Vec<TriggerConfig>,

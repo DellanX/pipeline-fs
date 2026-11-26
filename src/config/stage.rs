@@ -1,4 +1,4 @@
-use async_graphql::SimpleObject;
+use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
 use crate::config::mount::MountConfig;
@@ -9,7 +9,9 @@ use crate::config::mount::MountConfig;
     Serialize,
     Deserialize,
     SimpleObject,
+    InputObject,
 )]
+#[graphql(input_name = "StageConfigInput")]
 pub struct StageConfig {
     pub id: String,
     pub mode: String,

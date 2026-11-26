@@ -1,0 +1,9 @@
+query Stages {
+  config {
+    nodes {
+      id
+      name
+      path
+    }
+  }
+}
