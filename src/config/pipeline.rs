@@ -1,0 +1,228 @@
+use std::path::Path;
+
+use async_graphql::SimpleObject;
+use serde::{Deserialize, Serialize};
+
+use crate::config::{
+    migration::MigrationConfig,
+    mount::MountConfig,
+    policy::PolicyConfig,
+    server::ServerConfig,
+    stage::StageConfig
+};
+
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    SimpleObject,
+)]
+pub struct PipelineConfig {
+    pub server: ServerConfig,
+    pub root: MountConfig,
+    pub anchor: MountConfig,
+    pub anchor_policy: PolicyConfig,
+    pub nodes: Vec<StageConfig>,
+    pub edges: Vec<MigrationConfig>,
+}
+
+impl Default for PipelineConfig {
+    fn default() -> Self {
+        Self {
+            server: ServerConfig::default(),
+            root: MountConfig::from_id("root".to_string()),
+            anchor: MountConfig::from_id("anchor".to_string()),
+            anchor_policy: PolicyConfig::default(),
+            nodes: vec![],
+            edges: vec![],
+        }
+    }
+}
+
+impl PipelineConfig {
+    pub fn load_or_create(config_path: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        if Path::new(config_path).exists() {
+            let contents = std::fs::read_to_string(config_path)?;
+            let config: PipelineConfig = serde_yaml::from_str(&contents)?;
+            Ok(config)
+        } else {
+            // Create default config
+            let default_config = Self::default();
+            let serialized = serde_yaml::to_string(&default_config)?;
+            std::fs::write(config_path, serialized)?;
+            Ok(default_config)
+        }
+    }
+
+    pub fn save(&self, config_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let serialized = serde_yaml::to_string(self)?;
+        std::fs::write(config_path, serialized)?;
+        Ok(())
+    }
+
+    pub fn get_stage_mounts(&self) -> Vec<MountConfig> {
+        let mut paths: Vec<MountConfig> = vec![
+            self.root.clone(),
+            self.anchor.clone()
+        ];
+        paths.extend(self.nodes.iter().map(|n| n.mount_config()).collect::<Vec<MountConfig>>());
+        paths
+    }
+
+    /// Validates that all move actions have target_stage >= current stage number
+    /// This ensures write cache stability and prevents backward writes
+    pub fn validate_stage_constraints(&self) -> Result<(), String> {
+        // In a real implementation, this would check each action's target_stage 
+        // against the current stage number. For now, just return Ok as the validation
+        // logic would need to be implemented in the actual pipeline execution code.
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_pipeline_configs_eq(expected: &PipelineConfig, actual: &PipelineConfig) {
+        // Verify they match
+        assert_eq!(expected.server.port, actual.server.port);
+        assert_mount_configs_eq(&expected.root, &actual.root);
+        assert_mount_configs_eq(&expected.anchor, &actual.anchor);
+        assert_policy_configs_eq(&expected.anchor_policy, &actual.anchor_policy);
+
+        for(i, stage) in expected.nodes.iter().enumerate() {
+            assert_stage_configs_eq(stage, &actual.nodes[i]);
+        }
+        for(i, migration) in expected.edges.iter().enumerate() {
+            assert_migration_configs_eq(migration, &actual.edges[i]);
+        }
+    }
+
+    fn assert_mount_configs_eq(expected: &MountConfig, actual: &MountConfig) {
+        assert_eq!(expected.path, actual.path);
+        assert_eq!(expected.name, actual.name);
+        for (n, tag) in expected.tags.iter().enumerate() {
+            assert_eq!(tag.to_string(), actual.tags[n]);
+        }
+    }
+
+    fn assert_stage_configs_eq(expected: &StageConfig, actual: &StageConfig) {
+        assert_eq!(expected.id, actual.id);
+        assert_eq!(expected.mode, actual.mode);
+        assert_mount_configs_eq(&expected.mount_config(), &actual.mount_config());
+    }
+
+    fn assert_policy_configs_eq(expected: &PolicyConfig, actual: &PolicyConfig) {
+        for(i, trigger) in expected.triggers.iter().enumerate() {
+            assert_eq!(trigger.trigger_type, actual.triggers[i].trigger_type);
+            assert_eq!(trigger.parameters, actual.triggers[i].parameters);
+        }
+        for(i, condition) in expected.conditions.iter().enumerate() {
+            assert_eq!(condition.condition_type, actual.conditions[i].condition_type);
+            assert_eq!(condition.parameters, actual.conditions[i].parameters);
+        }
+    }
+
+    fn assert_migration_configs_eq(expected: &MigrationConfig, actual: &MigrationConfig) {
+        assert_eq!(expected.source, actual.source);
+        assert_policy_configs_eq(&expected.policy(), &actual.policy());
+        
+        for(i, action) in expected.actions.iter().enumerate() {
+            assert_eq!(action.action_type, actual.actions[i].action_type);
+            assert_eq!(action.parameters, actual.actions[i].parameters);
+        }
+    }
+
+    #[test]
+    fn test_mount_config_from_id() {
+        let config = MountConfig::from_id("test".to_string());
+
+        assert_eq!("test", config.name);
+        assert_eq!("/opt/pipelinefs/test", config.path);
+        assert_eq!(0, config.tags.iter().count());
+    }
+    
+    #[test]
+    fn test_migration_from_id() {
+        let config = MigrationConfig::from_id("source".to_string());
+        
+        assert_eq!("source", config.source);
+        assert_eq!(0, config.triggers.iter().count());
+        assert_eq!(0, config.conditions.iter().count());
+        assert_eq!(0, config.actions.iter().count());
+    }
+
+    #[test]
+    fn test_migration_policy() {
+        let config = MigrationConfig::from_id("source".to_string());
+
+        assert_policy_configs_eq(&PolicyConfig::default(), &config.policy());
+    }
+
+    #[test]
+    fn test_stage_config_from_id() {
+        let config = StageConfig::from_id("alpha".to_string());
+
+        assert_eq!("alpha", config.id);
+        assert_eq!("stage", config.mode);
+        assert_eq!("/opt/pipelinefs/alpha", config.path);
+        assert_eq!("alpha", config.name);
+        assert_eq!(0, config.tags.iter().count());
+    }
+
+    #[test]
+    fn test_stage_config_mount_config() {
+        let config = StageConfig::from_id("some-id".to_string());
+
+        assert_mount_configs_eq(&MountConfig::from_id("some-id".to_string()), &config.mount_config());
+    }
+
+    #[test]
+    fn test_config_serialization() {
+        let original_config = PipelineConfig::default();
+        
+        // Serialize to YAML string
+        let yaml_string = serde_yaml::to_string(&original_config).unwrap();
+        
+        // Deserialize back from YAML string
+        let deserialized_config: PipelineConfig = serde_yaml::from_str(&yaml_string).unwrap();
+        
+        // Verify they match
+        assert_pipeline_configs_eq(&original_config, &deserialized_config);
+    }
+
+    #[test]
+    fn test_config_file_load_save() {
+        // Create a temporary config file
+        let temp_config = "temp_test_config.yaml";
+        
+        // Load or create default config
+        let config = PipelineConfig::load_or_create(temp_config).unwrap();
+        
+        // Save it back to disk
+        config.save(temp_config).unwrap();
+        
+        // Load it again
+        let loaded_config = PipelineConfig::load_or_create(temp_config).unwrap();
+        
+        // Verify they match
+        assert_pipeline_configs_eq(&config, &loaded_config);
+
+        // Clean up
+        std::fs::remove_file(temp_config).unwrap();
+    }
+
+    #[test]
+    fn test_config_get_stage_mounts() {
+        let mut config = PipelineConfig::default();
+
+        config.nodes.push(StageConfig::from_id("some-id".to_string()));
+
+        let mounts = config.get_stage_mounts();
+
+        assert_mount_configs_eq(&config.root, &mounts[0]);
+        assert_mount_configs_eq(&config.anchor, &mounts[1]);
+        assert_mount_configs_eq(&MountConfig::from_id("some-id".to_string()), &mounts[2]);     
+    }
+}

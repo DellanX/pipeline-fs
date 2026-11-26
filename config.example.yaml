@@ -17,13 +17,13 @@ pipeline:
   # Ingress policy / duplication rule between root (stage_null) and anchor (stage_0)
   anchor_policy:
     triggers:
-      - type: "stable_duration"
+      - mode: "stable_duration"
         threshold_seconds: 3600
     conditions:
       - expression: "size_bytes > 0"
       - expression: "!is_locked"
     actions:
-      - type: "duplicate"
+      - mode: "duplicate"
         fallback:
           strategy: "fail"
           notification: true
@@ -31,19 +31,19 @@ pipeline:
   # Additional user-defined nodes (stages, input-variants, output-variants)
   nodes:
     - id: "stage_1"
-      type: "stage"
+      mode: "stage"
       name: "Stage 1 (Warm Tier)"
       path: "/var/lib/pipeline-fs/stage1"
       aliases: ["warm"]
 
     - id: "input_var_1"
-      type: "input-variant"
+      mode: "input-variant"
       name: "Ingest Variant A"
       path: "/var/lib/pipeline-fs/input_var_a"
       aliases: ["ingest-a"]
 
     - id: "output_var_1"
-      type: "output-variant"
+      mode: "output-variant"
       name: "Archival Export Variant"
       path: "/var/lib/pipeline-fs/export_var"
       aliases: ["export"]
@@ -53,10 +53,10 @@ pipeline:
     - source: "stage_0"
       target: "stage_1"
       triggers:
-        - type: "ttl"
+        - mode: "ttl"
           age_days: 7
       actions:
-        - type: "demote"
+        - mode: "demote"
           fallback:
             strategy: "push"
             max_depth: 3

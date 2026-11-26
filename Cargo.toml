@@ -18,8 +18,13 @@ toml = "0.8.19"
 tokio = { version = "1.53.3", features = ["full"] }
 tracing = "0.1.41"
 tracing-subscriber = "0.3.18"
-warp = "0.3.7"
 tokio-util = { version = "0.7.12", features = ["io"] }
+axum = "0.8.9"
+tower = "0.5.3"
+tower-http = { version = "0.7.1", features = ["cors", "fs"] }
+async-graphql = "7.2.1"
+async-graphql-axum = "7.2.1"
+yaml_serde = "0.10.7"
 
 [dev-dependencies]
 tokio-test = "0.4.4"

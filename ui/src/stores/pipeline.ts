@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { Config } from '@/types/Config';
+import type { PipelineConfig } from '@/types/PipelineConfig';
 import type { StagesResponse } from '@/types/StagesResponse';
 
 const apiBaseUrl = `${import.meta.env.VITE_API_URL}/api/v1`;
@@ -18,7 +18,7 @@ function errorMessage(error: unknown) {
 }
 
 export const usePipelineStore = defineStore('pipeline', () => {
-  const config = ref<Config | null>(null);
+  const config = ref<PipelineConfig | null>(null);
   const stageSpaces = ref<StagesResponse | null>(null);
   const configLoading = ref(false);
   const stagesLoading = ref(false);
@@ -39,7 +39,7 @@ export const usePipelineStore = defineStore('pipeline', () => {
     configRequest = (async () => {
       try {
         const response = await fetchApi('/config');
-        config.value = await response.json() as Config;
+        config.value = await response.json() as PipelineConfig;
         return true;
       } catch (error) {
         configError.value = errorMessage(error);
@@ -78,7 +78,7 @@ export const usePipelineStore = defineStore('pipeline', () => {
     return stagesRequest;
   }
 
-  async function saveConfig(nextConfig: Config): Promise<boolean> {
+  async function saveConfig(nextConfig: PipelineConfig): Promise<boolean> {
     saving.value = true;
     saveError.value = null;
 
@@ -88,7 +88,7 @@ export const usePipelineStore = defineStore('pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(nextConfig),
       });
-      config.value = { ...nextConfig, stages: [...nextConfig.stages] };
+      config.value = { ...nextConfig, nodes: [...nextConfig.nodes] };
       return true;
     } catch (error) {
       saveError.value = errorMessage(error);
