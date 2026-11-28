@@ -1,8 +1,9 @@
-use std::{collections::HashMap, path::Path, vec};
+use std::{collections::HashMap, path::Path};
 
 use async_graphql::{Context, Object};
 
-use crate::{config::pipeline::PipelineConfig, payloads::StorageDescription, services::filemeta, store::AppState};
+use crate::{config::pipeline::PipelineConfig, payloads::{FileDescription, StorageDescription}, services::{filemeta, files}, store::AppState};
+
 
 pub struct QueryRoot;
 
@@ -37,5 +38,28 @@ impl QueryRoot {
         let mut unique_filesystems: HashMap<u64, StorageDescription> = HashMap::new();
         unique_filesystems.extend(filesystems);
         unique_filesystems.into_values().collect()
+    }
+
+    async fn files_directory(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
+        let state = ctx.data::<AppState>().unwrap();
+        files::directory(state, subpath)
+    }
+
+    async fn files_file(&self, ctx: &Context<'_>, subpath: String) -> Option<FileDescription> {
+        let state = ctx.data::<AppState>().unwrap();
+        files::file(state, subpath)
+    }
+
+    async fn files_exist(&self, ctx: &Context<'_>, subpath: String) -> bool {
+        let state = ctx.data::<AppState>().unwrap();
+        files::exists(state, subpath)
+    }
+
+    async fn files_find(&self, ctx: &Context<'_>, subpath: String) -> Option<String> {
+        let state = ctx.data::<AppState>().unwrap();
+        match files::find(state, subpath) {
+            Some(path) => Some(path.to_string_lossy().into_owned()),
+            None => None
+        }
     }
 }

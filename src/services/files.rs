@@ -18,7 +18,19 @@ pub fn get_directory_entries(path: PathBuf) -> Vec<PathBuf> {
     dir_entries
 }
 
-pub fn directory(state: &AppState, subpath: String) {
+pub fn directory(state: &AppState, subpath: String) -> Vec<FileDescription> {
+    vec![]
+}
+
+pub fn stat(state: &AppState, subpath: String) -> Vec<PathBuf> {
+    state.config
+        .read()
+        .unwrap()
+        .get_paths()
+        .iter()
+        .map(|p| p.join(subpath.clone()))
+        .filter(|p| p.exists())
+        .collect::<Vec<_>>()
 }
 
 pub fn file(state: &AppState, subpath: String) -> Option<FileDescription> {

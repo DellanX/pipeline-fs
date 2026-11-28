@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,10 @@ impl PipelineConfig {
         ];
         paths.extend(self.nodes.iter().map(|n| n.mount_config()).collect::<Vec<MountConfig>>());
         paths
+    }
+
+    pub fn get_paths(&self) -> Vec<PathBuf> {
+        self.get_stage_mounts().iter().map(|m| PathBuf::from(&m.path)).collect()
     }
 
     pub fn update_server(&mut self, server: ServerConfig) -> ServerConfig {
