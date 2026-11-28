@@ -40,6 +40,11 @@ impl QueryRoot {
         unique_filesystems.into_values().collect()
     }
 
+    async fn files_stat(&self, ctx: &Context<'_>, subpath: String) -> Vec<String> {
+        let state = ctx.data::<AppState>().unwrap();
+        files::stat(state, subpath).iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>()
+    }
+
     async fn files_directory(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
         let state = ctx.data::<AppState>().unwrap();
         files::directory(state, subpath)

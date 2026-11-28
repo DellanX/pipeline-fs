@@ -2,24 +2,26 @@ use std::{fs::read_dir, path::{Path, PathBuf}, time::UNIX_EPOCH};
 
 use crate::{payloads::FileDescription, store::AppState};
 
-pub fn get_directory_entries(path: PathBuf) -> Vec<PathBuf> {
+pub fn get_directory_entries(path: &PathBuf) -> Vec<PathBuf> {
     let mut dir_entries: Vec<PathBuf> = vec![];
     if let Ok(entries) = read_dir(path) {
         for entry in entries {
             let entry = entry.unwrap();
-            if entry.file_type().unwrap().is_dir() {
-                println!("Subdirectory: {}", entry.path().display());
-                dir_entries.append(&mut get_directory_entries(entry.path()));
-            } else {
-                dir_entries.push(entry.path());
-            }
+            dir_entries.push(entry.path());
         }
     }
     dir_entries
 }
 
 pub fn directory(state: &AppState, subpath: String) -> Vec<FileDescription> {
-    vec![]
+    stat(state, subpath)
+        .iter()
+        .map(get_directory_entries)
+        .flatten()
+        .map(file_description)
+        .filter(|p|p.is_some())
+        .map(|p|p.unwrap())
+        .collect::<Vec<_>>()
 }
 
 pub fn stat(state: &AppState, subpath: String) -> Vec<PathBuf> {
@@ -34,7 +36,10 @@ pub fn stat(state: &AppState, subpath: String) -> Vec<PathBuf> {
 }
 
 pub fn file(state: &AppState, subpath: String) -> Option<FileDescription> {
-    let path = find(state, subpath)?;
+    file_description(find(state, subpath)?)
+}
+
+pub fn file_description(path: PathBuf) -> Option<FileDescription> {
     let metadata = path.metadata().unwrap();
 
     Some(FileDescription {
@@ -50,27 +55,15 @@ pub fn exists(state: &AppState, subpath: String) -> bool {
 }
 
 pub fn find(state: &AppState, subpath: String) -> Option<PathBuf> {
-    let config = state.config.read().unwrap();
-    
-    // TODO: Add support for tombstone files!
-    let root_path = Path::new(&config.root.path).join(subpath.clone());
-    if root_path.exists() {
-        return Some(root_path);
-    }
-    
-    let anchor_path = Path::new(&config.anchor.path).join(subpath.clone());
-    if anchor_path.exists() {
-        return Some(anchor_path);
-    }
-
-    for (_, node) in config.nodes.iter().enumerate() {
-        let node_path = Path::new(&node.path).join(subpath.clone());
-        if node_path.exists() {
-            return Some(node_path);
-        }
-    }
-
-    return None;
+    state.config
+        .read()
+        .unwrap()
+        .get_paths()
+        .iter()
+        .map(|p|p.join(subpath.clone()))
+        .filter(|p|p.exists())
+        .next()
+        .clone()
 }
 
 // directory
