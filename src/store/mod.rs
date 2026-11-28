@@ -1,4 +1,4 @@
-use std::{path::{Path, PathBuf}, sync::{Arc, RwLock, RwLockWriteGuard, RwLockReadGuard}};
+use std::{path::{Path, PathBuf}, sync::{Arc, RwLock}};
 
 use crate::config::pipeline::PipelineConfig;
 

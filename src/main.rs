@@ -5,9 +5,9 @@ mod payloads;
 mod services;
 mod router;
 mod store;
+mod traits;
 
 use std::path::Path;
-use tracing::{info};
 
 use crate::store::AppState;
 

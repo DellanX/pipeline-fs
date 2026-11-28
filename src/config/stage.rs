@@ -1,7 +1,9 @@
-use async_graphql::{InputObject, SimpleObject};
+use std::path::Path;
+
+use async_graphql::{ComplexObject, InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
-use crate::config::mount::MountConfig;
+use crate::{config::mount::MountConfig, payloads::StorageDescription, services, traits::filemeta::FileMeta};
 
 #[derive(
     Debug,
@@ -25,6 +27,7 @@ pub struct StageData {
     SimpleObject,
     InputObject,
 )]
+#[graphql(complex)]
 #[graphql(input_name = "StageConfigInput")]
 pub struct StageConfig {
     pub id: String,
@@ -44,6 +47,43 @@ impl StageData {
             name: self.name.clone().unwrap_or(fallback.name).clone(),
             tags: self.tags.clone().unwrap_or(fallback.tags).clone(),
         }
+    }
+}
+
+impl FileMeta for StageConfig {
+    fn total_bytes(&self) -> u64 {
+        services::filemeta::total_bytes(&Path::new(&self.path))
+    }
+    fn free_bytes(&self) -> u64 {
+        services::filemeta::free_bytes(&Path::new(&self.path))
+    }
+    fn used_bytes(&self) -> u64 {
+        services::filemeta::used_bytes(&Path::new(&self.path))
+    }
+    fn filesystem(&self) -> u64 {
+        services::filemeta::device_id(&Path::new(&self.path))
+    }
+    fn storage(&self) -> StorageDescription {
+        services::filemeta::storage_info(&Path::new(&self.path)).unwrap()
+    }
+}
+
+#[ComplexObject]
+impl StageConfig {
+    async fn total_bytes(&self) -> u64 {
+        FileMeta::total_bytes(self)
+    }
+    async fn used_bytes(&self) -> u64 {
+        FileMeta::used_bytes(self)
+    }
+    async fn free_bytes(&self) -> u64 {
+        FileMeta::free_bytes(self)
+    }
+    async fn filesystem(&self) -> u64 {
+        FileMeta::filesystem(self)
+    }
+    async fn storage(&self) -> StorageDescription {
+        FileMeta::storage(self)
     }
 }
 

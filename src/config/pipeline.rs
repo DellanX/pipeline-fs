@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use anyhow::Error;
 use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
