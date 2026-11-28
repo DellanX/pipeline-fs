@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::{convert::Infallible, path::PathBuf};
 
 use axum::Json;
@@ -9,7 +10,7 @@ use crate::payloads::{StageSpace, StagesResponse};
 use crate::services::configuration::config_error_response;
 use crate::services::filemeta::{directory_usage, directory_usage_summary, filesystem_space, total_capacity};
 
-pub async fn get_stages(config_path: &String) -> Result<impl IntoResponse, Infallible> {
+pub async fn get_stages(config_path: &Path) -> Result<impl IntoResponse, Infallible> {
     let config = match PipelineConfig::load_or_create(config_path) {
         Ok(config) => config,
         Err(error) => {

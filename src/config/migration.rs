@@ -8,6 +8,26 @@ use crate::config::{
     trigger::TriggerConfig
 };
 
+pub struct MigrationData {
+    pub source: Option<String>,
+    pub triggers: Option<Vec<TriggerConfig>>,
+    pub conditions: Option<Vec<ConditionConfig>>,
+    pub actions: Option<Vec<ActionConfig>>,
+}
+
+impl MigrationData {
+    pub fn to_config(&self, id: String) -> MigrationConfig {
+        let fallback = MigrationConfig::default();
+        MigrationConfig {
+            id: id,
+            source: self.source.clone().unwrap_or(fallback.source),
+            triggers: self.triggers.clone().unwrap_or(fallback.triggers),
+            conditions: self.conditions.clone().unwrap_or(fallback.conditions),
+            actions: self.actions.clone().unwrap_or(fallback.actions),
+        }
+    }
+}
+
 #[derive(
     Debug,
     Clone,
@@ -18,6 +38,7 @@ use crate::config::{
 )]
 #[graphql(input_name = "MigrationConfigInput")]
 pub struct MigrationConfig {
+    pub id: String,
     pub source: String,
     pub triggers: Vec<TriggerConfig>,
     pub conditions: Vec<ConditionConfig>,
@@ -28,6 +49,7 @@ impl MigrationConfig {
     pub fn from_id(id: String) -> Self {
         let default_policy = PolicyConfig::default();
         Self {
+            id: id.to_string(),
             source: id.to_string(),
             triggers: default_policy.triggers,
             conditions: default_policy.conditions,

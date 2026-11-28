@@ -7,12 +7,12 @@ pipeline:
   root:
     path: "/var/lib/pipeline-fs/null"
     name: "Stage Null (Active I/O)"
-    aliases: ["null", "active"]
+    tags: ["null", "active"]
 
   anchor:
     path: "/var/lib/pipeline-fs/stage0"
     name: "Stage 0 (Staging Anchor)"
-    aliases: ["base"]
+    tags: ["base"]
 
   # Ingress policy / duplication rule between root (stage_null) and anchor (stage_0)
   anchor_policy:
@@ -34,19 +34,19 @@ pipeline:
       mode: "stage"
       name: "Stage 1 (Warm Tier)"
       path: "/var/lib/pipeline-fs/stage1"
-      aliases: ["warm"]
+      tags: ["warm"]
 
     - id: "input_var_1"
       mode: "input-variant"
       name: "Ingest Variant A"
       path: "/var/lib/pipeline-fs/input_var_a"
-      aliases: ["ingest-a"]
+      tags: ["ingest-a"]
 
     - id: "output_var_1"
       mode: "output-variant"
       name: "Archival Export Variant"
       path: "/var/lib/pipeline-fs/export_var"
-      aliases: ["export"]
+      tags: ["export"]
 
   # Additional edges between nodes (id is optional; if omitted, auto-generated as "<source>-><target>")
   edges:

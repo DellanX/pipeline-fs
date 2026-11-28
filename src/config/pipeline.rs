@@ -1,14 +1,12 @@
 use std::path::Path;
 
+use anyhow::Error;
 use async_graphql::{InputObject, SimpleObject};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::config::{
-    migration::MigrationConfig,
-    mount::MountConfig,
-    policy::PolicyConfig,
-    server::ServerConfig,
-    stage::StageConfig
+    migration::MigrationConfig, mount::MountConfig, policy::PolicyConfig, server::ServerConfig, stage::{StageConfig, StageData}
 };
 
 #[derive(
@@ -43,8 +41,8 @@ impl Default for PipelineConfig {
 }
 
 impl PipelineConfig {
-    pub fn load_or_create(config_path: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        if Path::new(config_path).exists() {
+    pub fn load_or_create(config_path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        if config_path.exists() {
             let contents = std::fs::read_to_string(config_path)?;
             let config: PipelineConfig = serde_yaml::from_str(&contents)?;
             Ok(config)
@@ -57,7 +55,7 @@ impl PipelineConfig {
         }
     }
 
-    pub fn save(&self, config_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn save(&self, config_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let serialized = serde_yaml::to_string(self)?;
         std::fs::write(config_path, serialized)?;
         Ok(())
@@ -75,6 +73,86 @@ impl PipelineConfig {
     pub fn update_server(&mut self, server: ServerConfig) -> ServerConfig {
         self.server = server.clone();
         server
+    }
+
+    pub fn update_root(&mut self, root: MountConfig) -> MountConfig {
+        self.root = root.clone();
+        root
+    }
+
+    pub fn update_anchor(&mut self, anchor: MountConfig) -> MountConfig {
+        self.anchor = anchor.clone();
+        anchor
+    }
+
+    pub fn update_anchor_policy(&mut self, policy: PolicyConfig) -> PolicyConfig {
+        self.anchor_policy = policy.clone();
+        policy
+    }
+
+    pub fn create_stage(&mut self, data: StageData) -> StageConfig {
+        let id = Uuid::new_v4().to_string();
+        let config = data.to_config(id.clone());
+        self.nodes.push(config.clone());
+        config
+    }
+
+    pub fn update_stage(
+        &mut self,
+        data: StageConfig,
+    ) -> Option<StageConfig> {
+        let node = self
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == data.id)?;
+
+        *node = data.clone();
+
+        Some(data)
+    }
+
+    pub fn update_migration(
+        &mut self,
+        data: MigrationConfig,
+    ) -> Option<MigrationConfig> {
+        let edge = self
+            .edges
+            .iter_mut()
+            .find(|n| n.id == data.id)?;
+
+        *edge = data.clone();
+
+        Some(data)
+    }
+
+
+    pub fn create_migration(&mut self, data: MigrationConfig) -> MigrationConfig {
+        self.edges.push(data.clone());
+        data
+    }
+    
+    pub fn delete_stage(
+        &mut self,
+        id: String,
+    ) -> Option<StageConfig> {
+        let idx = self
+            .nodes
+            .iter()
+            .position(|n| n.id == id)?;
+
+        Some(self.nodes.remove(idx))
+    }
+    
+    pub fn delete_migration(
+        &mut self,
+        id: String,
+    ) -> Option<MigrationConfig> {
+        let idx = self
+            .edges
+            .iter()
+            .position(|n| n.id == id)?;
+
+        Some(self.edges.remove(idx))
     }
 
     /// Validates that all move actions have target_stage >= current stage number
@@ -202,16 +280,16 @@ mod tests {
     #[test]
     fn test_config_file_load_save() {
         // Create a temporary config file
-        let temp_config = "temp_test_config.yaml";
+        let temp_config = Path::new("temp_test_config.yaml");
         
         // Load or create default config
-        let config = PipelineConfig::load_or_create(temp_config).unwrap();
+        let config = PipelineConfig::load_or_create(temp_config.clone()).unwrap();
         
         // Save it back to disk
-        config.save(temp_config).unwrap();
+        config.save(temp_config.clone()).unwrap();
         
         // Load it again
-        let loaded_config = PipelineConfig::load_or_create(temp_config).unwrap();
+        let loaded_config = PipelineConfig::load_or_create(temp_config.clone()).unwrap();
         
         // Verify they match
         assert_pipeline_configs_eq(&config, &loaded_config);

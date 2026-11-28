@@ -3,15 +3,10 @@ use tower_http::cors::CorsLayer;
 
 use crate::store::AppState;
 
-
-pub mod apiv1;
 pub mod ui;
 pub mod graphv1;
 
-pub async fn serve_routes(
-    config_path: String,
-    port: u16,
-    state: AppState){
+pub async fn serve_routes(state: AppState){
     let cors = CorsLayer::new()
         .allow_origin([
             "http://localhost:5173"
@@ -27,11 +22,11 @@ pub async fn serve_routes(
         .allow_headers(tower_http::cors::Any);
 
     let router = Router::new()
-        .nest("/api/v1", apiv1::register_api_v1_routes(config_path.clone()))
-        .nest("/graph/v1", graphv1::register_graph_v1_routes(state))
+        .nest("/graph/v1", graphv1::register_graph_v1_routes(state.clone()))
         .fallback_service(ui::register_ui_routes())
         .layer(cors);
     
+    let port = state.config.read().unwrap().server.port.unwrap_or(8080);
     let listener = tokio::net::TcpListener::bind(&format!("0.0.0.0:{}", port))
         .await
         .unwrap();

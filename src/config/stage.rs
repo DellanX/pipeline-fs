@@ -8,6 +8,20 @@ use crate::config::mount::MountConfig;
     Clone,
     Serialize,
     Deserialize,
+    InputObject,
+)]
+pub struct StageData {
+    pub mode: Option<String>,
+    pub path: Option<String>,
+    pub name: Option<String>,
+    pub tags: Option<Vec<String>>,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
     SimpleObject,
     InputObject,
 )]
@@ -19,6 +33,20 @@ pub struct StageConfig {
     pub name: String,
     pub tags: Vec<String>,
 }
+
+impl StageData {
+    pub fn to_config(&self, id: String) -> StageConfig {
+        let fallback = StageConfig::from_id(id.clone());
+        StageConfig {
+            id: id,
+            mode: self.mode.clone().unwrap_or(fallback.mode).clone(),
+            path: self.path.clone().unwrap_or(fallback.path).clone(),
+            name: self.name.clone().unwrap_or(fallback.name).clone(),
+            tags: self.tags.clone().unwrap_or(fallback.tags).clone(),
+        }
+    }
+}
+
 impl StageConfig {
     pub fn from_id(id: String) -> Self {
         let config = MountConfig::from_id(id.clone());
