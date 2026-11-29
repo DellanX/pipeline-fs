@@ -18,7 +18,7 @@ async fn main() -> anyhow::Result<()> {
     let config_path = "config.yaml".to_string();
     let state = AppState::load_or_create(Path::new(&config_path));
     
-    router::serve_routes(state).await;
+    router::serve_routes(&state).await;
 
     Ok(())
 }

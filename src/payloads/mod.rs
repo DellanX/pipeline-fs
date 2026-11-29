@@ -20,7 +20,7 @@ impl StorageDescription {
     }
 }
 
-#[derive(SimpleObject)]
+#[derive(SimpleObject, Clone, Debug)]
 #[graphql(complex)]
 pub struct FileDescription {
     #[graphql(skip)]

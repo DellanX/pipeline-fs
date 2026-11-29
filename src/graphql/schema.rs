@@ -17,7 +17,7 @@ pub type PipelineSchema =
         EmptySubscription,
     >;
 
-pub fn create_schema(config: AppState) -> PipelineSchema {
+pub fn create_schema(config: &AppState) -> PipelineSchema {
     Schema::build(
         QueryRoot,
         MutationRoot,

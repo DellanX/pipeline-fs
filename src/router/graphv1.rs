@@ -3,9 +3,9 @@ use axum::Router;
 use crate::{graphql::{handler::graphql_handler, playground::graphql_playground, schema::create_schema}, store::AppState};
 
 pub fn register_graph_v1_routes(
-    config: AppState
+    config: &AppState
 ) -> Router {
-    let schema = create_schema(config.clone());
+    let schema = create_schema(config);
 
     Router::new()
         .with_state(config.clone())

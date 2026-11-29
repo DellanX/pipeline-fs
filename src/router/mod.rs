@@ -5,8 +5,9 @@ use crate::store::AppState;
 
 pub mod ui;
 pub mod graphv1;
+pub mod s3;
 
-pub async fn serve_routes(state: AppState){
+pub async fn serve_routes(state: &AppState){
     let cors = CorsLayer::new()
         .allow_origin([
             "http://localhost:5173"
@@ -22,7 +23,8 @@ pub async fn serve_routes(state: AppState){
         .allow_headers(tower_http::cors::Any);
 
     let router = Router::new()
-        .nest("/graph/v1", graphv1::register_graph_v1_routes(state.clone()))
+        .nest("/graph/v1", graphv1::register_graph_v1_routes(state))
+        .nest("/s3", s3::register_s3_routes(state))
         .fallback_service(ui::register_ui_routes())
         .layer(cors);
     

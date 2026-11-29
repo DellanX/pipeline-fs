@@ -14,9 +14,7 @@ impl QueryRoot {
     }
 
     async fn config(&self, ctx: &Context<'_>) -> PipelineConfig {
-        let state = ctx.data::<AppState>().unwrap();
-
-        state
+        ctx.data:: <AppState>().unwrap()
             .config
             .read()
             .unwrap()
@@ -40,31 +38,48 @@ impl QueryRoot {
         unique_filesystems.into_values().collect()
     }
 
-    async fn files_stat(&self, ctx: &Context<'_>, subpath: String) -> Vec<String> {
-        let state = ctx.data::<AppState>().unwrap();
-        files::stat(state, &subpath).iter().map(|p| p.get_path_str()).collect::<Vec<_>>()
+    async fn files_stack(&self, ctx: &Context<'_>, subpath: String) -> Vec<String> {
+        files::get_stack(ctx.data:: <AppState>().unwrap(), &subpath)
+            .iter()
+            .map(|p| p.get_path_str())
+            .collect::<Vec<_>>()
     }
 
-    async fn files_directory_raw(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
-        let state = ctx.data::<AppState>().unwrap();
-        files::directory_raw(state, &subpath)
+    async fn files_directory_stack(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
+        files::directory_stack(ctx.data:: <AppState>().unwrap(), &subpath)
+    }
+
+    async fn files_directory_resolved(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
+        files::directory_resolved(ctx.data:: <AppState>().unwrap(), &subpath)
+    }
+
+    async fn files_directory(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
+        files::directory(ctx.data:: <AppState>().unwrap(), &subpath)
     }
 
     async fn files_file(&self, ctx: &Context<'_>, subpath: String) -> Option<FileDescription> {
-        let state = ctx.data::<AppState>().unwrap();
-        files::file(state, &subpath)
+        files::file(ctx.data:: <AppState>().unwrap(), &subpath)
     }
 
     async fn files_exist(&self, ctx: &Context<'_>, subpath: String) -> bool {
-        let state = ctx.data::<AppState>().unwrap();
-        files::exists(state, &subpath)
+        files::exists(ctx.data:: <AppState>().unwrap(), &subpath)
     }
 
-    async fn files_find(&self, ctx: &Context<'_>, subpath: String) -> Option<String> {
-        let state = ctx.data::<AppState>().unwrap();
-        match files::find(state, &subpath) {
+    async fn files_resolve_file(&self, ctx: &Context<'_>, subpath: String) -> Option<String> {
+        match files::resolve_file(ctx.data:: <AppState>().unwrap(), &subpath) {
             Some(path) => Some(path.to_string_lossy().into_owned()),
             None => None
         }
+    }
+
+    async fn files_path(&self, ctx: &Context<'_>, subpath: String) -> Option<String> {
+        match files::path(ctx.data:: <AppState>().unwrap(), &subpath) {
+            Some(path) => Some(path.to_string_lossy().into_owned()),
+            None => None
+        }
+    }
+
+    async fn files_directory_walk(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
+        files::directory_walk(ctx.data:: <AppState>().unwrap(), &subpath)
     }
 }

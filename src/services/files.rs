@@ -1,24 +1,87 @@
-use std::{path::PathBuf, time::UNIX_EPOCH};
+use std::{collections::HashSet, path::PathBuf, time::UNIX_EPOCH};
 
 use crate::{payloads::FileDescription, store::AppState};
+
 
 pub fn get_tombstone_path(root: &PathBuf, subpath: &str) -> PathBuf {
     root.join(".pipelinefs").join("tombstones").join(subpath)
 }
 
-pub fn has_tombstone(root: PathBuf, subpath: &str) -> bool {
-    get_tombstone_path(&root, subpath).exists()
+pub fn directory_walk(
+    state: &AppState,
+    subpath: &str,
+) -> Vec<FileDescription> {
+    let mut entries = Vec::new();
+
+    for entry in directory(state, subpath) {
+        entries.push(entry.clone());
+
+        if entry.directory {
+            entries.extend(
+                directory_walk(
+                    state,
+                    entry.subpath.to_string_lossy().as_ref(),
+                )
+            );
+        }
+    }
+
+    entries
 }
 
-pub fn is_tombstone(root: &PathBuf, candidate: &PathBuf) -> bool {
-    let tombstone_root = root
-        .join(".pipelinefs")
-        .join("tombstones");
-
-    candidate.starts_with(tombstone_root)
+pub fn directory(
+    state: &AppState,
+    subpath: &str,
+) -> Vec<FileDescription> {
+    directory_resolved(state, subpath)
+        .into_iter()
+        .filter(|entry| !entry.tombstone)
+        .collect()
 }
 
-pub fn directory_raw(
+pub fn directory_resolved(
+    state: &AppState,
+    subpath: &str,
+) -> Vec<FileDescription> {
+    let entries = directory_stack(state, subpath);
+    let subpath_buf = PathBuf::from(subpath);
+
+    //
+    // Resolve the requested object itself.
+    //
+    let parent =
+        entries.iter()
+            .find(|entry| entry.subpath == subpath_buf);
+
+    match parent {
+        Some(entry) if entry.tombstone => {
+            return Vec::new();
+        }
+
+        Some(entry) if !entry.directory => {
+            return Vec::new();
+        }
+
+        _ => {}
+    }
+
+    //
+    // Resolve children.
+    //
+    let mut seen = HashSet::new();
+
+    entries
+        .into_iter()
+        .filter(|entry| {
+            entry.subpath != subpath_buf
+        })
+        .filter(|entry| {
+            seen.insert(entry.subpath.clone())
+        })
+        .collect()
+}
+
+pub fn directory_stack(
     state: &AppState,
     subpath: &str,
 ) -> Vec<FileDescription> {
@@ -30,8 +93,8 @@ pub fn directory_raw(
         //
         // Stage tombstones first
         //
-        let tombstone_dir =
-            get_tombstone_path(&root, subpath);
+        let tombstone_dir = get_tombstone_path(&root, subpath);
+        entries.extend(file_description(&root, subpath, true));
 
         if let Ok(children) = std::fs::read_dir(&tombstone_dir) {
             for child in children.flatten() {
@@ -52,6 +115,7 @@ pub fn directory_raw(
         // Then stage files
         //
         let directory = root.join(subpath);
+        entries.extend(file_description(&root, subpath, false));
 
         if let Ok(children) = std::fs::read_dir(&directory) {
             for child in children.flatten() {
@@ -72,7 +136,7 @@ pub fn directory_raw(
     entries
 }
 
-pub fn stat(
+pub fn get_stack(
     state: &AppState,
     subpath: &str,
 ) -> Vec<FileDescription> {
@@ -93,7 +157,12 @@ pub fn stat(
 }
 
 pub fn file(state: &AppState, subpath: &str) -> Option<FileDescription> {
-    file_description(&find(state, subpath)?, subpath, false)
+    file_description(&resolve_file(state, subpath)?, subpath, false)
+}
+
+pub fn path(state: &AppState, subpath: &str) -> Option<PathBuf> {
+    let desc  = file_description(&resolve_file(state, subpath)?, subpath, false)?;
+    Some(desc.get_path())
 }
 
 pub fn file_description(
@@ -129,10 +198,10 @@ pub fn file_description(
 }
 
 pub fn exists(state: &AppState, subpath: &str) -> bool {
-    find(state, subpath).is_some()
+    resolve_file(state, subpath).is_some() 
 }
 
-pub fn find(state: &AppState, subpath: &str) -> Option<PathBuf> {
+pub fn resolve_file(state: &AppState, subpath: &str) -> Option<PathBuf> {
     let config = state.config.read().unwrap();
 
     for root in config.get_paths() {
@@ -141,7 +210,7 @@ pub fn find(state: &AppState, subpath: &str) -> Option<PathBuf> {
             .join("tombstones")
             .join(subpath);
 
-        if tombstone.exists() {
+        if tombstone.is_file() {
             return None;
         }
 
