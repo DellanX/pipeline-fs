@@ -42,27 +42,27 @@ impl QueryRoot {
 
     async fn files_stat(&self, ctx: &Context<'_>, subpath: String) -> Vec<String> {
         let state = ctx.data::<AppState>().unwrap();
-        files::stat(state, subpath).iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>()
+        files::stat(state, &subpath).iter().map(|p| p.get_path_str()).collect::<Vec<_>>()
     }
 
-    async fn files_directory(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
+    async fn files_directory_raw(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
         let state = ctx.data::<AppState>().unwrap();
-        files::directory(state, subpath)
+        files::directory_raw(state, &subpath)
     }
 
     async fn files_file(&self, ctx: &Context<'_>, subpath: String) -> Option<FileDescription> {
         let state = ctx.data::<AppState>().unwrap();
-        files::file(state, subpath)
+        files::file(state, &subpath)
     }
 
     async fn files_exist(&self, ctx: &Context<'_>, subpath: String) -> bool {
         let state = ctx.data::<AppState>().unwrap();
-        files::exists(state, subpath)
+        files::exists(state, &subpath)
     }
 
     async fn files_find(&self, ctx: &Context<'_>, subpath: String) -> Option<String> {
         let state = ctx.data::<AppState>().unwrap();
-        match files::find(state, subpath) {
+        match files::find(state, &subpath) {
             Some(path) => Some(path.to_string_lossy().into_owned()),
             None => None
         }
