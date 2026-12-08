@@ -2,13 +2,13 @@ export type PipelineConfig = {
     server: ServerConfig;
     root: MountConfig;
     anchor: MountConfig;
-    anchor_policy: PolicyConfig;
+    anchorPolicy: PolicyConfig;
     nodes: StageConfig[];
     edges: MigrationConfig[];
 }
 
 export type ServerConfig = {
-    port: number;
+    port: number | null;
 }
 
 export type StageConfig = MountConfig & {
@@ -23,6 +23,7 @@ export type MountConfig = {
 }
 
 export type MigrationConfig = PolicyConfig & {
+    id: string;
     source: string;
     actions: ActionConfig[];
 }
@@ -33,16 +34,16 @@ export type PolicyConfig = {
 }
 
 export type TriggerConfig = {
-    trigger_type: string;
-    parameters: Record<string, string>;
+    triggerType?: string | null;
+    parameters?: unknown;
 }
 
 export type ConditionConfig = {
-    condition_type: string;
-    parameters: Record<string, string>;
+    conditionType?: string | null;
+    parameters?: unknown;
 }
 
 export type ActionConfig = {
-    action_type: string;
-    parameters: Record<string, string>;
+    actionType?: string | null;
+    parameters?: unknown;
 }

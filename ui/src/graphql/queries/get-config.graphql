@@ -16,22 +16,40 @@ query Config {
       tags
     }
 
-    # anchorPolicy {
-    #   triggers
-    #   conditions
-    # }
+    anchorPolicy {
+      triggers {
+        triggerType
+        parameters
+      }
+      conditions {
+        conditionType
+        parameters
+      }
+    }
 
     nodes {
       id
+      mode
       name
       path
+      tags
     }
 
     edges {
+      id
       source
-      # triggers
-      # conditions
-      # actions
+      triggers {
+        triggerType
+        parameters
+      }
+      conditions {
+        conditionType
+        parameters
+      }
+      actions {
+        actionType
+        parameters
+      }
     }
   }
 }

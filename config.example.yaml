@@ -1,62 +1,65 @@
 server:
-  mount_point: "/tmp/test-mount"
   port: 8080
 
 # Mandatory core stages always present in the pipeline
-pipeline:
-  root:
-    path: "/var/lib/pipeline-fs/null"
-    name: "Stage Null (Active I/O)"
-    tags: ["null", "active"]
+root:
+  path: "/var/lib/pipeline-fs/null"
+  name: "Stage Null (Active I/O)"
+  tags: ["null", "active"]
 
-  anchor:
-    path: "/var/lib/pipeline-fs/stage0"
-    name: "Stage 0 (Staging Anchor)"
-    tags: ["base"]
+anchor:
+  path: "/var/lib/pipeline-fs/stage0"
+  name: "Stage 0 (Staging Anchor)"
+  tags: ["base"]
 
-  # Ingress policy / duplication rule between root (stage_null) and anchor (stage_0)
-  anchor_policy:
-    triggers:
-      - mode: "stable_duration"
+# Ingress policy between root and anchor.
+# PolicyConfig supports triggers and conditions (no actions).
+anchor_policy:
+  triggers:
+    - trigger_type: "stable_duration"
+      parameters:
         threshold_seconds: 3600
-    conditions:
-      - expression: "size_bytes > 0"
-      - expression: "!is_locked"
-    actions:
-      - mode: "duplicate"
-        fallback:
-          strategy: "fail"
-          notification: true
+  conditions:
+    - condition_type: "expression"
+      parameters:
+        expression: "size_bytes > 0"
+    - condition_type: "expression"
+      parameters:
+        expression: "!is_locked"
 
-  # Additional user-defined nodes (stages, input-variants, output-variants)
-  nodes:
-    - id: "stage_1"
-      mode: "stage"
-      name: "Stage 1 (Warm Tier)"
-      path: "/var/lib/pipeline-fs/stage1"
-      tags: ["warm"]
+# Additional user-defined nodes (stages, input-variants, output-variants)
+nodes:
+  - id: "stage_1"
+    mode: "stage"
+    name: "Stage 1 (Warm Tier)"
+    path: "/var/lib/pipeline-fs/stage1"
+    tags: ["warm"]
 
-    - id: "input_var_1"
-      mode: "input-variant"
-      name: "Ingest Variant A"
-      path: "/var/lib/pipeline-fs/input_var_a"
-      tags: ["ingest-a"]
+  - id: "input_var_1"
+    mode: "input-variant"
+    name: "Ingest Variant A"
+    path: "/var/lib/pipeline-fs/input_var_a"
+    tags: ["ingest-a"]
 
-    - id: "output_var_1"
-      mode: "output-variant"
-      name: "Archival Export Variant"
-      path: "/var/lib/pipeline-fs/export_var"
-      tags: ["export"]
+  - id: "output_var_1"
+    mode: "output-variant"
+    name: "Archival Export Variant"
+    path: "/var/lib/pipeline-fs/export_var"
+    tags: ["export"]
 
-  # Additional edges between nodes (id is optional; if omitted, auto-generated as "<source>-><target>")
-  edges:
-    - source: "stage_0"
-      target: "stage_1"
-      triggers:
-        - mode: "ttl"
+# Additional edges between nodes
+edges:
+  - id: "stage_0->stage_1"
+    source: "stage_0"
+    triggers:
+      - trigger_type: "ttl"
+        parameters:
           age_days: 7
-      actions:
-        - mode: "demote"
+    conditions: []
+    actions:
+      - action_type: "demote"
+        parameters:
+          target: "stage_1"
           fallback:
             strategy: "push"
             max_depth: 3

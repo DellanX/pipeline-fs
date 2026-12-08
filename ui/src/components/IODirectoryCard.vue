@@ -4,7 +4,7 @@
       <div>
         <h3 class="font-semibold">IO directory</h3>
         <p class="mt-1 break-all font-mono text-xs text-gray-500 dark:text-gray-400">
-          {{ config.mount_point || 'No IO directory configured' }}
+          {{ config.root.path || 'No IO directory configured' }}
         </p>
       </div>
       <span v-if="stageSpaces?.ioDirectory?.filesystemId != null" class="rounded-full bg-gray-200 px-2 py-1 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-200">
@@ -44,10 +44,10 @@
 </template>
 
 <script setup lang="ts">
-import type { Config } from '@/types/Config';
+import type { PipelineConfig } from '@/types/PipelineConfig';
 import { useIODirectory } from '@/composables/useIODirectory';
 
-defineProps<{ config: Config }>();
+defineProps<{ config: PipelineConfig }>();
 
 const {
   stageSpaces,

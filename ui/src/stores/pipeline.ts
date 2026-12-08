@@ -6,17 +6,17 @@ export const usePipelineStore = defineStore('pipeline', () => {
   const config = useConfigQuery();
   const stages = useStagesQuery();
 
+  const loadConfig = () => config.refetch();
+  const loadStages = (_force?: boolean) => stages.refetch();
+
   return {
     config: config.data,
     configLoading: config.isLoading,
     stages: stages.data,
     stagesLoading: stages.isLoading,
-    // saving,
     configError: config.error,
     stagesError: stages.error,
-    // saveError,
-    loadConfig: config.refetch,
-    loadStages: stages.isLoading,
-    // saveConfig,
+    loadConfig,
+    loadStages,
   };
 });
