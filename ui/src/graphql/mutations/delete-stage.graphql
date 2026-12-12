@@ -1,0 +1,9 @@
+mutation DeleteStage($input: String!) {
+  deleteStage(input: $input) {
+    id
+    mode
+    name
+    path
+    tags
+  }
+}

@@ -1,0 +1,9 @@
+query Filesystems {
+  filesystems {
+    id
+    usedBytes
+    freeBytes
+    totalBytes
+    usedPct
+  }
+}

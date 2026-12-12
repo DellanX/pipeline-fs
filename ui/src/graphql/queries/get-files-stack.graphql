@@ -1,0 +1,3 @@
+query FilesStack($subpath: String!) {
+  filesStack(subpath: $subpath)
+}

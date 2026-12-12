@@ -1,0 +1,12 @@
+query FilesDirectoryStack($subpath: String!) {
+  filesDirectoryStack(subpath: $subpath) {
+    path
+    root
+    subpath
+    tombstone
+    directory
+    size
+    modified
+    checksum
+  }
+}

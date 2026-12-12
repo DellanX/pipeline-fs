@@ -1,0 +1,12 @@
+query FilesDirectory($subpath: String!) {
+  filesDirectory(subpath: $subpath) {
+    path
+    root
+    subpath
+    tombstone
+    directory
+    size
+    modified
+    checksum
+  }
+}

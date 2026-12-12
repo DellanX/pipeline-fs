@@ -1,0 +1,9 @@
+mutation UpdateStage($input: StageConfigInput!) {
+  updateStage(input: $input) {
+    id
+    mode
+    name
+    path
+    tags
+  }
+}

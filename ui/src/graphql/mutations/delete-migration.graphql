@@ -1,0 +1,18 @@
+mutation DeleteMigration($input: String!) {
+  deleteMigration(input: $input) {
+    id
+    source
+    triggers {
+      triggerType
+      parameters
+    }
+    conditions {
+      conditionType
+      parameters
+    }
+    actions {
+      actionType
+      parameters
+    }
+  }
+}

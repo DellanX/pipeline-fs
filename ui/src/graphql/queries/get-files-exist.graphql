@@ -1,0 +1,3 @@
+query FilesExist($subpath: String!) {
+  filesExist(subpath: $subpath)
+}

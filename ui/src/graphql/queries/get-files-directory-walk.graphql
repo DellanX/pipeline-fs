@@ -1,0 +1,12 @@
+query FilesDirectoryWalk($subpath: String!) {
+  filesDirectoryWalk(subpath: $subpath) {
+    path
+    root
+    subpath
+    tombstone
+    directory
+    size
+    modified
+    checksum
+  }
+}

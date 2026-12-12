@@ -1,0 +1,3 @@
+query FilesPath($subpath: String!) {
+  filesPath(subpath: $subpath)
+}

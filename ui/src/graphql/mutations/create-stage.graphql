@@ -1,0 +1,9 @@
+mutation CreateStage($input: StageData!) {
+  createStage(input: $input) {
+    id
+    mode
+    name
+    path
+    tags
+  }
+}

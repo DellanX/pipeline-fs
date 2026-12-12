@@ -1,0 +1,7 @@
+mutation UpdateAnchor($input: MountConfigInput!) {
+  updateAnchor(input: $input) {
+    name
+    path
+    tags
+  }
+}

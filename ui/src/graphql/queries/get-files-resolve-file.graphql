@@ -1,0 +1,3 @@
+query FilesResolveFile($subpath: String!) {
+  filesResolveFile(subpath: $subpath)
+}

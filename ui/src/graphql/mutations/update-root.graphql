@@ -1,0 +1,7 @@
+mutation UpdateRoot($input: MountConfigInput!) {
+  updateRoot(input: $input) {
+    name
+    path
+    tags
+  }
+}

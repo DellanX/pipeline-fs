@@ -1,0 +1,12 @@
+mutation UpdateAnchorPolicy($input: PolicyConfigInput!) {
+  updateAnchorPolicy(input: $input) {
+    triggers {
+      triggerType
+      parameters
+    }
+    conditions {
+      conditionType
+      parameters
+    }
+  }
+}

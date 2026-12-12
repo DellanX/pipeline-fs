@@ -1,0 +1,18 @@
+mutation CreateMigration($input: MigrationConfigInput!) {
+  createMigration(input: $input) {
+    id
+    source
+    triggers {
+      triggerType
+      parameters
+    }
+    conditions {
+      conditionType
+      parameters
+    }
+    actions {
+      actionType
+      parameters
+    }
+  }
+}

@@ -1,0 +1,5 @@
+mutation UpdateServer($input: ServerConfigInput!) {
+  updateServer(input: $input) {
+    port
+  }
+}

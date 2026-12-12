@@ -1,0 +1,50 @@
+mutation UpdateConfig($input: PipelineConfigInput!) {
+  updateConfig(input: $input) {
+    server {
+      port
+    }
+    root {
+      name
+      path
+      tags
+    }
+    anchor {
+      name
+      path
+      tags
+    }
+    anchorPolicy {
+      triggers {
+        triggerType
+        parameters
+      }
+      conditions {
+        conditionType
+        parameters
+      }
+    }
+    nodes {
+      id
+      mode
+      name
+      path
+      tags
+    }
+    edges {
+      id
+      source
+      triggers {
+        triggerType
+        parameters
+      }
+      conditions {
+        conditionType
+        parameters
+      }
+      actions {
+        actionType
+        parameters
+      }
+    }
+  }
+}
