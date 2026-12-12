@@ -21,12 +21,12 @@ A multi-stage cascading FUSE filesystem with tier demotion capabilities.
 
 ### Monitoring Endpoints
 
-5. **`/health`**: Health check endpoint that returns service status, version, timestamp, and a `capabilities` object. Capability flags indicate which API endpoints are currently implemented, allowing clients to gate requests from this single response.
+5. **`/api/v1/health`**: Health check endpoint that returns service status, version, timestamp, and a `capabilities` object. Capability flags indicate which API endpoints are currently implemented, allowing clients to gate requests from this single response.
 
 ### Configuration Endpoint
 
 6. **`GET /api/v1/config`**: Returns the current configuration as JSON.
-7. **`PUT /api/v1/config`**: Accepts the full configuration as JSON, validates it, and writes it back to the TOML file. The request must include a non-empty `stages` array; `port` and `mount_point` may be null or omitted. Both methods are enabled only when the service is started with `--config <path>` and can open that file for writing. Otherwise, the endpoint returns `404 Not Found`, and `/health` reports `configEndpoint: false`. CORS allows the PUT method. Configuration changes are saved to disk; restart the service for startup settings such as the HTTP port to take effect.
+7. **`PUT /api/v1/config`**: Accepts the full configuration as JSON, validates it, and writes it back to the TOML file. The request must include a non-empty `stages` array; `port` and `mount_point` may be null or omitted. Both methods are enabled only when the service is started with `--config <path>` and can open that file for writing. Otherwise, the endpoint returns `404 Not Found`, and `/api/v1/health` reports `configEndpoint: false`. CORS allows the PUT method. Configuration changes are saved to disk; restart the service for startup settings such as the HTTP port to take effect.
 
 ### Real-time Events
 
@@ -52,21 +52,27 @@ A multi-stage cascading FUSE filesystem with tier demotion capabilities.
 
 3. Access the health check endpoint:
    ```bash
-   curl http://localhost:8080/health
+   curl http://localhost:8080/api/v1/health
    ```
 
 ## Health Check Endpoint
 
-The service exposes a `/health` endpoint that returns a JSON object with:
+The service exposes a `/api/v1/health` endpoint that returns a JSON object with:
 - `status`: Service status ("healthy")
 - `version`: Current version of the service
 - `timestamp`: Unix timestamp when the check was performed
+- `capabilities`: Feature flags indicating which API endpoints are currently available
 
 Example response:
 ```json
 {
   "status": "healthy",
   "version": "0.1.0",
-  "timestamp": 1792296829
+  "timestamp": 1792296829,
+  "capabilities": {
+    "configEndpoint": false,
+    "graphV1": true,
+    "s3": true
+  }
 }
 ```

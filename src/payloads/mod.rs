@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use async_graphql::{ComplexObject, SimpleObject};
 use serde::{Deserialize, Serialize};
 
+pub mod health;
+
 #[derive(SimpleObject, Serialize, Deserialize)]
 #[graphql(complex)]
 pub struct StorageDescription {
