@@ -11,10 +11,12 @@ impl MutationRoot {
         ctx: &Context<'_>,
         input: PipelineConfig,
     ) -> PipelineConfig {
-       let state = ctx.data::<AppState>().unwrap();
-
-        let mut _config = state.config.write().unwrap();
-        *_config = input.clone(); input.clone()
+        ctx.data::<AppState>()
+            .unwrap()
+            .mutate_config_optimistic(|cfg| {
+                *cfg = input.clone();
+                input.clone()
+            })
     }
 
     async fn update_server(

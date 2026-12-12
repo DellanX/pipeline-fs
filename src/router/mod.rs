@@ -9,12 +9,26 @@ pub mod graphv1;
 pub mod s3;
 
 pub async fn serve_routes(state: &AppState){
+    let allowed_origins = state
+        .config
+        .read()
+        .unwrap()
+        .server
+        .allowed_cors_origins();
+
+    let origins: Vec<HeaderValue> = allowed_origins
+        .iter()
+        .filter_map(|origin| match origin.parse::<HeaderValue>() {
+            Ok(value) => Some(value),
+            Err(_) => {
+                eprintln!("Ignoring invalid CORS origin: {origin}");
+                None
+            }
+        })
+        .collect();
+
     let cors = CorsLayer::new()
-        .allow_origin([
-            "http://localhost:5173"
-                .parse::<HeaderValue>()
-                .unwrap(),
-        ])
+        .allow_origin(origins)
         .allow_methods([
             Method::GET,
             Method::POST,

@@ -1,49 +1,21 @@
-export type PipelineConfig = {
-    server: ServerConfig;
-    root: MountConfig;
-    anchor: MountConfig;
-    anchorPolicy: PolicyConfig;
-    nodes: StageConfig[];
-    edges: MigrationConfig[];
-}
+import type { ConfigQuery } from '@/graphql/generated/graphql';
 
-export type ServerConfig = {
-    port: number | null;
-}
+/**
+ * Shape of the `config` GraphQL query result.
+ *
+ * The generated types are the source of truth for the pipeline configuration
+ * schema, so these aliases stay in sync with the GraphQL schema automatically.
+ */
+export type PipelineConfig = ConfigQuery['config'];
 
-export type StageConfig = MountConfig & {
-    id: string;
-    mode: string;
-}
+export type ServerConfig = PipelineConfig['server'];
+export type MountConfig = PipelineConfig['root'];
+export type StageConfig = PipelineConfig['nodes'][number];
+export type MigrationConfig = PipelineConfig['edges'][number];
+export type PolicyConfig = PipelineConfig['anchorPolicy'];
+export type TriggerConfig = PolicyConfig['triggers'][number];
+export type ConditionConfig = PolicyConfig['conditions'][number];
+export type ActionConfig = MigrationConfig['actions'][number];
 
-export type MountConfig = {
-    path: string;
-    name: string;
-    tags: string[];
-}
-
-export type MigrationConfig = PolicyConfig & {
-    id: string;
-    source: string;
-    actions: ActionConfig[];
-}
-
-export type PolicyConfig = {
-    triggers: TriggerConfig[];
-    conditions: ConditionConfig[];
-}
-
-export type TriggerConfig = {
-    triggerType?: string | null;
-    parameters?: unknown;
-}
-
-export type ConditionConfig = {
-    conditionType?: string | null;
-    parameters?: unknown;
-}
-
-export type ActionConfig = {
-    actionType?: string | null;
-    parameters?: unknown;
-}
+/** Shape accepted by the `updateConfig` mutation. */
+export type { PipelineConfigInput } from '@/graphql/generated/graphql';

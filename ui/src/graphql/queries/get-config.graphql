@@ -2,6 +2,7 @@ query Config {
   config {
     server {
       port
+      corsOrigins
     }
 
     root {

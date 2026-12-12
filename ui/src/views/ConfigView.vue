@@ -1,7 +1,7 @@
 <template>
   <div class="p-6">
     <h1 class="text-2xl font-bold mb-6">Configuration</h1>
-    <ConfigCard />
+    <ConfigCard always-editing />
   </div>
 </template>
 

@@ -10,6 +10,10 @@ This document defines the YAML configuration schema for `pipeline-fs`, outlining
 server:
   mount_point: "/tmp/test-mount"
   port: 8080
+  # Browser origins allowed to call the API (CORS).
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:5173"
 
 # Mandatory core stages always present in the pipeline
 pipeline:

@@ -2,6 +2,7 @@ mutation UpdateConfig($input: PipelineConfigInput!) {
   updateConfig(input: $input) {
     server {
       port
+      corsOrigins
     }
     root {
       name
