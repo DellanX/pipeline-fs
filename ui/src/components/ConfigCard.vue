@@ -235,9 +235,19 @@
         </section>
 
         <section class="mt-6">
-          <div class="mb-3 flex items-center justify-between gap-3">
-            <h3 class="text-lg font-semibold">Nodes</h3>
-            <span class="text-sm text-gray-500 dark:text-gray-400">Additional configured mounts</span>
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-semibold">Nodes</h3>
+              <span class="text-sm text-gray-500 dark:text-gray-400">Additional configured mounts</span>
+            </div>
+            <button
+              type="button"
+              class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600 dark:focus-visible:outline-indigo-400"
+              :disabled="store.mutating"
+              @click="showNodeEditor = true"
+            >
+              + Add node
+            </button>
           </div>
 
           <div v-if="!config.nodes.length" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-950/30 dark:text-gray-400">
@@ -301,13 +311,25 @@
                   <div class="flex flex-wrap items-center gap-2">
                     <h4 class="font-semibold text-gray-900 dark:text-gray-100">{{ edge.id }}</h4>
                     <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                      source: {{ edge.source }}
+                      {{ edge.source }}
+                    </span>
+                    <span class="text-gray-400" aria-hidden="true">→</span>
+                    <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      {{ edge.destination || 'no destination' }}
                     </span>
                   </div>
                   <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     {{ edge.triggers.length }} triggers · {{ edge.conditions.length }} conditions · {{ edge.actions.length }} actions
                   </p>
                 </div>
+                <button
+                  type="button"
+                  class="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300 dark:focus-visible:outline-indigo-400"
+                  :disabled="store.mutating"
+                  @click="editingEdge = edge"
+                >
+                  Reconfigure
+                </button>
               </div>
 
               <div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -356,6 +378,14 @@
             <pre class="overflow-x-auto rounded-lg bg-gray-950 p-4 text-xs leading-relaxed text-gray-100">{{ JSON.stringify(config, null, 2) }}</pre>
           </div>
         </details>
+
+        <NodeEditorModal v-if="showNodeEditor" @close="showNodeEditor = false" />
+        <EdgeEditorModal
+          v-if="editingEdge"
+          :edge="editingEdge"
+          :stages="stageOptions"
+          @close="editingEdge = null"
+        />
         </template>
       </template>
     </div>
@@ -366,11 +396,17 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import DiskUsageCard from '@/components/DiskUsageCard.vue';
+import EdgeEditorModal from '@/components/EdgeEditorModal.vue';
 import IODirectoryCard from '@/components/IODirectoryCard.vue';
+import NodeEditorModal from '@/components/NodeEditorModal.vue';
 import PipelineConfigForm from '@/components/PipelineConfigForm.vue';
 import ServiceStorageCard from '@/components/ServiceStorageCard.vue';
 import { usePipelineStore } from '@/stores/pipeline';
-import type { PipelineConfig, PipelineConfigInput } from '@/types/PipelineConfig';
+import type {
+  MigrationConfig,
+  PipelineConfig,
+  PipelineConfigInput,
+} from '@/types/PipelineConfig';
 
 const props = withDefaults(
   defineProps<{
@@ -386,6 +422,24 @@ const { config, configLoading, configError, stagesError, saving, saveError } = s
 const editing = ref(false);
 const isEditing = computed(() => props.alwaysEditing || editing.value);
 const draft = ref<PipelineConfig | null>(null);
+const showNodeEditor = ref(false);
+const editingEdge = ref<MigrationConfig | null>(null);
+
+/** Stages an edge can connect: root, anchor, and every configured node. */
+const stageOptions = computed(() => {
+  if (!config.value) return [];
+
+  const { root, anchor, nodes } = config.value;
+
+  return [
+    { value: 'root', label: `${root.name || 'root'} (root)` },
+    { value: 'anchor', label: `${anchor.name || 'anchor'} (anchor)` },
+    ...nodes.map((node) => ({
+      value: node.id,
+      label: `${node.name || node.id} (${node.mode || 'node'})`,
+    })),
+  ];
+});
 
 /** True when the draft differs from the last loaded server configuration. */
 const isModified = computed(() => {

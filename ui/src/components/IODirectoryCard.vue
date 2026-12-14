@@ -11,12 +11,11 @@
         Filesystem {{ stageSpaces.ioDirectory.filesystemId }}
       </span>
     </div>
-    <template v-if="stageSpaces?.ioDirectory && !stageSpaces.ioDirectory.error && !stageSpaces.ioDirectory.directoryError">
+    <template v-if="stageSpaces?.ioDirectory && !stageSpaces.ioDirectory.error">
       <p class="mt-3 text-sm">
-        <strong>{{ formatBytes(stageSpaces.ioDirectory.directoryBytes) }}</strong>
-        ({{ stageSpaces.ioDirectory.fileCount }} files)
+        <strong>{{ formatBytes(stageSpaces.ioDirectory.usedBytes) }}</strong>
         <span class="px-1 text-gray-400">/</span>
-        {{ formatBytes(stageSpaces.ioDirectory.effectiveCapacityBytes) }} usable
+        {{ formatBytes(stageSpaces.ioDirectory.totalBytes) }} usable
       </p>
       <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
         <div class="h-full rounded-full bg-violet-500" :style="{ width: `${usagePercent(stageSpaces.ioDirectory)}%` }"></div>
@@ -27,9 +26,6 @@
     </template>
     <p v-else-if="stageSpaces?.ioDirectory?.error" class="mt-3 text-sm text-amber-700 dark:text-amber-300">
       {{ stageSpaces.ioDirectory.error }}
-    </p>
-    <p v-else-if="stageSpaces?.ioDirectory?.directoryError" class="mt-3 text-sm text-amber-700 dark:text-amber-300">
-      {{ stageSpaces.ioDirectory.directoryError }}
     </p>
     <p v-else-if="stageSpaces?.ioError" class="mt-3 text-sm text-gray-500 dark:text-gray-400">
       {{ stageSpaces.ioError }}

@@ -4,26 +4,23 @@
     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
       Total and used space across unique filesystems
     </p>
-    <template v-if="stageSpaces">
+    <template v-if="stageSpaces && totalCapacity">
       <p class="mt-3 text-sm">
-        <strong>{{ formatBytes(stageSpaces.totalCapacity.usedBytes) }}</strong> used
+        <strong>{{ formatBytes(totalCapacity.usedBytes) }}</strong> used
         <span class="px-1 text-gray-400">/</span>
-        {{ formatBytes(stageSpaces.totalCapacity.totalBytes) }}
+        {{ formatBytes(totalCapacity.totalBytes) }}
       </p>
       <div
-        class="mt-2 flex h-2.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
+        class="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
         role="img"
-        :aria-label="`Disk usage: service ${Math.round(summaryServicePercent)}%, other ${Math.round(summaryOtherPercent)}%`"
+        :aria-label="`Disk usage: ${Math.round(usagePercent)}% used`"
       >
-        <div class="h-full bg-indigo-600 dark:bg-indigo-400" :style="{ width: `${summaryServicePercent}%` }"></div>
-        <div class="h-full bg-amber-500 dark:bg-amber-400" :style="{ width: `${summaryOtherPercent}%` }"></div>
-      </div>
-      <div class="mt-2 flex justify-between gap-3 text-xs text-gray-600 dark:text-gray-300">
-        <span>Service {{ Math.round(summaryServicePercent) }}% ({{ formatBytes(stageSpaces.directoryUsage.totalBytes) }})</span>
-        <span>Other {{ Math.round(summaryOtherPercent) }}% ({{ formatBytes(otherDiskBytes) }})</span>
+        <div class="h-full rounded-full bg-indigo-600 dark:bg-indigo-400" :style="{ width: `${usagePercent}%` }"></div>
       </div>
       <p class="mt-2 text-xs text-gray-600 dark:text-gray-300">
-        {{ formatBytes(stageSpaces.totalCapacity.availableBytes) }} available
+        {{ formatBytes(totalCapacity.availableBytes) }} available across
+        {{ totalCapacity.filesystemCount }}
+        {{ totalCapacity.filesystemCount === 1 ? 'filesystem' : 'filesystems' }}
       </p>
     </template>
     <p v-else-if="stagesError" class="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
@@ -42,9 +39,8 @@ const {
   stageSpaces,
   stagesLoading,
   stagesError,
-  otherDiskBytes,
-  summaryServicePercent,
-  summaryOtherPercent,
+  totalCapacity,
+  usagePercent,
   formatBytes,
 } = useDiskUsage();
 </script>

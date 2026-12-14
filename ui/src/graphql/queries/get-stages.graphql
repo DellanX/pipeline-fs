@@ -1,9 +1,26 @@
 query Stages {
   config {
+    root {
+      path
+      filesystem
+      totalBytes
+      usedBytes
+    }
+
+    anchor {
+      path
+      filesystem
+      totalBytes
+      usedBytes
+    }
+
     nodes {
       id
       name
       path
+      filesystem
+      totalBytes
+      usedBytes
     }
   }
 }

@@ -39,6 +39,7 @@ query Config {
     edges {
       id
       source
+      destination
       triggers {
         triggerType
         parameters

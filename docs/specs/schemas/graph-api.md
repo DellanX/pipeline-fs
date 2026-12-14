@@ -49,7 +49,7 @@ This document defines the JSON payload structures and schemas for the graph-cent
     {
       "id": "edge_null_0",
       "source": "stage_null",
-      "target": "stage_0",
+      "destination": "stage_0",
       "triggers": [
         {
           "type": "stable_duration",
@@ -100,7 +100,7 @@ This document defines the JSON payload structures and schemas for the graph-cent
 {
   "id": "edge_0_1",
   "source": "stage_0",
-  "target": "stage_1",
+  "destination": "stage_1",
   "triggers": [
     {
       "type": "ttl",

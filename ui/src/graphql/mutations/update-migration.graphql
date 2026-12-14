@@ -2,6 +2,7 @@ mutation UpdateMigration($input: MigrationConfigInput!) {
   updateMigration(input: $input) {
     id
     source
+    destination
     triggers {
       triggerType
       parameters

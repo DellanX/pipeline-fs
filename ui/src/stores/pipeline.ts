@@ -1,7 +1,13 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import { useQueryCache } from '@pinia/colada';
-import { UpdateConfigDocument } from '@/graphql/generated/graphql';
+import {
+  CreateStageDocument,
+  DeleteMigrationDocument,
+  UpdateConfigDocument,
+  UpdateMigrationDocument,
+} from '@/graphql/generated/graphql';
+import type { MigrationConfigInput, StageData } from '@/graphql/generated/graphql';
 import { graphqlClient } from '@/graphql/client';
 import type { PipelineConfig, PipelineConfigInput } from '@/types/PipelineConfig';
 import { useConfigQuery } from '@/data/config-query';
@@ -24,9 +30,45 @@ export const usePipelineStore = defineStore('pipeline', () => {
 
   const saving = ref(false);
   const saveError = ref<string | null>(null);
+  const mutating = ref(false);
+  const mutationError = ref<string | null>(null);
 
   const loadConfig = () => config.refetch();
   const loadStages = (_force?: boolean) => stages.refetch();
+
+  /**
+   * Runs a targeted pipeline mutation and refreshes the cached configuration.
+   * A failed refresh is ignored: the mutation already succeeded, and the query
+   * state surfaces any refresh error on its own.
+   */
+  const runMutation = async (
+    request: () => Promise<unknown>,
+  ): Promise<boolean> => {
+    mutating.value = true;
+    mutationError.value = null;
+
+    try {
+      await request();
+      await queryCache
+        .invalidateQueries({ key: ['config'] })
+        .catch(() => undefined);
+      return true;
+    } catch (error) {
+      mutationError.value = errorMessage(error);
+      return false;
+    } finally {
+      mutating.value = false;
+    }
+  };
+
+  const createNode = (input: StageData) =>
+    runMutation(() => graphqlClient.request(CreateStageDocument, { input }));
+
+  const updateEdge = (input: MigrationConfigInput) =>
+    runMutation(() => graphqlClient.request(UpdateMigrationDocument, { input }));
+
+  const deleteEdge = (id: string) =>
+    runMutation(() => graphqlClient.request(DeleteMigrationDocument, { input: id }));
 
   /**
    * Persists the complete pipeline configuration through the `updateConfig`
@@ -56,14 +98,19 @@ export const usePipelineStore = defineStore('pipeline', () => {
   return {
     config: config.data,
     configLoading: config.isLoading,
-    stages: stages.data,
+    stageSpaces: stages.data,
     stagesLoading: stages.isLoading,
     configError: config.error,
     stagesError: stages.error,
     saving,
     saveError,
+    mutating,
+    mutationError,
     loadConfig,
     loadStages,
     saveConfig,
+    createNode,
+    updateEdge,
+    deleteEdge,
   };
 });

@@ -235,7 +235,7 @@
             </button>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label class="block text-sm">
               <span class="text-gray-500 dark:text-gray-400">ID</span>
               <input
@@ -246,11 +246,26 @@
             </label>
             <label class="block text-sm">
               <span class="text-gray-500 dark:text-gray-400">Source</span>
-              <input
+              <select
                 v-model="edge.source"
-                type="text"
-                class="mt-1 w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 font-mono text-xs focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-gray-700 dark:bg-gray-950 dark:focus:bg-gray-900"
-              />
+                class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-gray-700 dark:bg-gray-950 dark:focus:bg-gray-900"
+              >
+                <option v-for="stage in stageOptionsForEdge(edge)" :key="`source-${stage.value}`" :value="stage.value">
+                  {{ stage.label }}
+                </option>
+              </select>
+            </label>
+            <label class="block text-sm">
+              <span class="text-gray-500 dark:text-gray-400">Destination</span>
+              <select
+                v-model="edge.destination"
+                required
+                class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-gray-700 dark:bg-gray-950 dark:focus:bg-gray-900"
+              >
+                <option v-for="stage in stageOptionsForEdge(edge)" :key="`destination-${stage.value}`" :value="stage.value">
+                  {{ stage.label }}
+                </option>
+              </select>
             </label>
           </div>
 
@@ -281,10 +296,46 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import PolicyListEditor from '@/components/PolicyListEditor.vue';
-import type { MountConfig, PipelineConfig } from '@/types/PipelineConfig';
+import type { MigrationConfig, MountConfig, PipelineConfig } from '@/types/PipelineConfig';
 
 const config = defineModel<PipelineConfig>({ required: true });
+
+const baseStageOptions = computed(() => {
+  const options = [
+    { value: 'root', label: `${config.value.root.name || 'root'} (root)` },
+    { value: 'anchor', label: `${config.value.anchor.name || 'anchor'} (anchor)` },
+  ];
+
+  for (const node of config.value.nodes) {
+    if (node.id) {
+      options.push({
+        value: node.id,
+        label: `${node.name || node.id} (${node.id})`,
+      });
+    }
+  }
+
+  return options;
+});
+
+function stageOptionsForEdge(edge: MigrationConfig) {
+  const options = [...baseStageOptions.value];
+  const values = new Set(options.map((opt) => opt.value));
+
+  if (edge.source && !values.has(edge.source)) {
+    options.push({ value: edge.source, label: `${edge.source} (current source)` });
+    values.add(edge.source);
+  }
+
+  if (edge.destination && !values.has(edge.destination)) {
+    options.push({ value: edge.destination, label: `${edge.destination} (current destination)` });
+    values.add(edge.destination);
+  }
+
+  return options;
+}
 
 function setPort(event: Event) {
   const raw = (event.target as HTMLInputElement).value.trim();
@@ -334,6 +385,7 @@ function addEdge() {
   config.value.edges.push({
     id,
     source: 'root',
+    destination: 'anchor',
     triggers: [],
     conditions: [],
     actions: [],

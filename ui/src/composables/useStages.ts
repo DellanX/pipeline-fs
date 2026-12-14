@@ -15,13 +15,13 @@ export function useStages() {
   }
 
   function usagePercent(space?: StageSpace) {
-    if (!space?.effectiveCapacityBytes) return 0;
-    return Math.min(100, Math.round(((space.directoryBytes ?? 0) / space.effectiveCapacityBytes) * 100));
+    if (!space?.totalBytes) return 0;
+    return Math.min(100, Math.round(((space.usedBytes ?? 0) / space.totalBytes) * 100));
   }
 
   function stageAvailableBytes(space?: StageSpace) {
-    if (space?.effectiveCapacityBytes == null || space.directoryBytes == null) return null;
-    return Math.max(0, space.effectiveCapacityBytes - space.directoryBytes);
+    if (space?.totalBytes == null || space.usedBytes == null) return null;
+    return Math.max(0, space.totalBytes - space.usedBytes);
   }
 
   function formatBytes(bytes: number | null | undefined) {

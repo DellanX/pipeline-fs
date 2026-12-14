@@ -4,6 +4,7 @@ import type { HealthData } from './HealthData.js';
 export interface ServiceStatus {
   connected: boolean;
   isHealthy: boolean;
+  isDegraded: boolean;
   isUnhealthy: boolean;
   lastChecked: Date | null;
   healthData: HealthData | null;

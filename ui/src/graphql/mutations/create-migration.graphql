@@ -2,6 +2,7 @@ mutation CreateMigration($input: MigrationConfigInput!) {
   createMigration(input: $input) {
     id
     source
+    destination
     triggers {
       triggerType
       parameters

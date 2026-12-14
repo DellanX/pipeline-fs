@@ -6,7 +6,7 @@ This specification details the lifecycle migration engine, two-phase copy-and-re
 
 ## 1. Migration Types & Edge Fallback Actions
 
-`pipeline-fs` defines primary migration pathways and advanced edge conflict resolution rules:
+`pipeline-fs` defines primary migration pathways and advanced edge conflict resolution rules. Every edge declares exactly one source and one destination, so actions never select a target stage themselves.
 
 1. **Duplication (`Stage_null` → `Stage_0`)**:
    - Replicates stable files from the active I/O stage (`null`) to the base staging stage (`0`).

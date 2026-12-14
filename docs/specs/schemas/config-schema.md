@@ -61,10 +61,10 @@ pipeline:
       path: "/var/lib/pipeline-fs/export_var"
       aliases: ["export"]
 
-  # Additional edges between nodes (id is optional; if omitted, auto-generated as "<source>-><target>")
+  # Additional edges between nodes (id is optional; if omitted, auto-generated as "<source>-><destination>")
   edges:
     - source: "stage_0"
-      target: "stage_1"
+      destination: "stage_1"
       triggers:
         - type: "ttl"
           age_days: 7
@@ -80,5 +80,5 @@ pipeline:
 
 ## Edge ID Default Resolution Logic
 If the `id` field is omitted on an edge definition:
-1. The configuration parser automatically generates an ID in the format `<source>-><target>` (e.g., `stage_0->stage_1`).
-2. If multiple edges share the same source and target, a disambiguation suffix is appended (e.g., `stage_0->stage_1#2`).
+1. The configuration parser automatically generates an ID in the format `<source>-><destination>` (e.g., `stage_0->stage_1`).
+2. If multiple edges share the same source and destination, a disambiguation suffix is appended (e.g., `stage_0->stage_1#2`).

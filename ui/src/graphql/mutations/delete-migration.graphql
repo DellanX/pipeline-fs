@@ -2,6 +2,7 @@ mutation DeleteMigration($input: String!) {
   deleteMigration(input: $input) {
     id
     source
+    destination
     triggers {
       triggerType
       parameters

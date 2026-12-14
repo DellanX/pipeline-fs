@@ -10,6 +10,7 @@ use crate::config::{
 
 pub struct MigrationData {
     pub source: Option<String>,
+    pub destination: Option<String>,
     pub triggers: Option<Vec<TriggerConfig>>,
     pub conditions: Option<Vec<ConditionConfig>>,
     pub actions: Option<Vec<ActionConfig>>,
@@ -21,6 +22,7 @@ impl MigrationData {
         MigrationConfig {
             id: id,
             source: self.source.clone().unwrap_or(fallback.source),
+            destination: self.destination.clone().unwrap_or(fallback.destination),
             triggers: self.triggers.clone().unwrap_or(fallback.triggers),
             conditions: self.conditions.clone().unwrap_or(fallback.conditions),
             actions: self.actions.clone().unwrap_or(fallback.actions),
@@ -40,6 +42,8 @@ impl MigrationData {
 pub struct MigrationConfig {
     pub id: String,
     pub source: String,
+    #[serde(default)]
+    pub destination: String,
     pub triggers: Vec<TriggerConfig>,
     pub conditions: Vec<ConditionConfig>,
     pub actions: Vec<ActionConfig>
@@ -51,6 +55,7 @@ impl MigrationConfig {
         Self {
             id: id.to_string(),
             source: id.to_string(),
+            destination: String::new(),
             triggers: default_policy.triggers,
             conditions: default_policy.conditions,
             actions: vec![],

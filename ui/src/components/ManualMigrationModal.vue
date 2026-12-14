@@ -165,13 +165,13 @@ function destinationSpace(sourceIndex: number) {
 
 function isDestinationEmpty(sourceIndex: number) {
   const space = destinationSpace(sourceIndex);
-  return space?.fileCount === 0 || (space?.fileCount == null && space?.directoryBytes === 0);
+  return space?.usedBytes === 0;
 }
 
 function isOccupancyUnknown(sourceIndex: number) {
   if (sourceIndex === lastIndex.value) return false;
   const space = destinationSpace(sourceIndex);
-  return !space || (space.fileCount == null && space.directoryBytes == null);
+  return !space || space.usedBytes == null;
 }
 
 function occupancyLabel(sourceIndex: number) {
