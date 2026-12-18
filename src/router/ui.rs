@@ -1,6 +1,9 @@
-use tower_http::services::ServeDir;
+use axum::Router;
+use tower_http::services::{ServeDir, ServeFile};
 
-pub fn register_ui_routes() -> ServeDir {
-    ServeDir::new("ui/dist")
-        .append_index_html_on_directories(true)
+pub fn register_ui_routes() -> Router {
+    let serve_dir = ServeDir::new("ui/dist")
+        .not_found_service(ServeFile::new("ui/dist/index.html"));
+
+    Router::new().fallback_service(serve_dir)
 }

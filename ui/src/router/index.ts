@@ -1,7 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
-import StageView from '../views/StageView.vue'
 import ConfigView from '../views/ConfigView.vue'
+import BrowseView from '../views/BrowseView.vue'
+import BucketsView from '../views/BucketsView.vue'
 
 const routes = [
   {
@@ -10,10 +11,18 @@ const routes = [
     component: HomeView
   },
   {
-    path: '/stage/:id',
-    name: 'stage',
-    component: StageView,
-    props: true
+    path: '/buckets',
+    name: 'buckets',
+    component: BucketsView
+  },
+  {
+    path: '/browse',
+    redirect: '/browse/default'
+  },
+  {
+    path: '/browse/:bucket/:path(.*)*',
+    name: 'browse',
+    component: BrowseView
   },
   {
     path: '/config',

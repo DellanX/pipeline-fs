@@ -1,10 +1,23 @@
-use std::{collections::HashSet, path::PathBuf, time::UNIX_EPOCH};
+use std::{collections::HashSet, path::{Path, PathBuf}, time::UNIX_EPOCH};
 
 use crate::{payloads::FileDescription, store::AppState};
 
 
 pub fn get_tombstone_path(root: &PathBuf, subpath: &str) -> PathBuf {
-    root.join(".pipelinefs").join("tombstones").join(subpath)
+    let clean = normalize_subpath(subpath);
+    let mut p = root.join(".pipelinefs").join("tombstones");
+    if !clean.is_empty() {
+        p = p.join(clean);
+    }
+    p
+}
+
+fn normalize_subpath(subpath: &str) -> String {
+    subpath.trim_matches('/').trim_start_matches("./").to_string()
+}
+
+fn is_internal_pipeline_path(path: &PathBuf) -> bool {
+    path.components().next().map(|c| c.as_os_str() == ".pipelinefs").unwrap_or(false)
 }
 
 pub fn directory_walk(
@@ -13,7 +26,13 @@ pub fn directory_walk(
 ) -> Vec<FileDescription> {
     let mut entries = Vec::new();
 
+    // Avoid infinite recursion if the root is ever resolved as a child of itself.
+    let root_key = PathBuf::from(normalize_subpath(subpath));
+
     for entry in directory(state, subpath) {
+        if entry.subpath == root_key {
+            continue;
+        }
         entries.push(entry.clone());
 
         if entry.directory {
@@ -36,6 +55,7 @@ pub fn directory(
     directory_resolved(state, subpath)
         .into_iter()
         .filter(|entry| !entry.tombstone)
+        .filter(|entry| !is_internal_pipeline_path(&entry.subpath))
         .collect()
 }
 
@@ -170,17 +190,30 @@ pub fn file_description(
     subpath: &str,
     tombstone: bool,
 ) -> Option<FileDescription> {
+    let is_root_path = subpath.is_empty() || subpath == "." || subpath == "/";
+
     let path = if tombstone {
         get_tombstone_path(root, subpath)
+    } else if is_root_path {
+        root.clone()
     } else {
         root.join(subpath)
     };
 
     let metadata = path.metadata().ok()?;
 
+    // Tombstones are file markers. A directory at a tombstone path is just a
+    // parent container created for nested tombstones (e.g. tombstones/subdir/
+    // exists because tombstones/subdir/file.txt was deleted) and must NOT be
+    // interpreted as "the whole directory/path is deleted". This also prevents
+    // the tombstones base dir from masking the browse root ("").
+    if tombstone && metadata.is_dir() {
+        return None;
+    }
+
     Some(FileDescription {
         root: root.clone(),
-        subpath: PathBuf::from(subpath),
+        subpath: PathBuf::from(if is_root_path { "" } else { subpath }),
 
         tombstone,
         directory: metadata.is_dir(),

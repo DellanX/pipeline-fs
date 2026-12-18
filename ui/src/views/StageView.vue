@@ -1,7 +1,10 @@
 <template>
   <div>
     <div class="mb-4 flex items-center justify-between gap-4">
-      <h2 class="text-lg font-semibold">Files in Stage {{ stageId }}</h2>
+      <div>
+        <h2 class="text-lg font-semibold">Stage {{ stageId }}</h2>
+        <p class="text-sm text-gray-500 dark:text-gray-400">Legacy stage view. Prefer the <RouterLink to="/browse" class="text-indigo-600 hover:underline dark:text-indigo-400">S3 browse page</RouterLink> for browsing and uploads.</p>
+      </div>
       <button @click="goBack" class="px-4 py-2 bg-gray-600 hover:bg-gray-700 rounded-md transition-colors text-white">
         Back to Pipeline
       </button>
@@ -34,13 +37,14 @@
             </div>
           </div>
         </div>
+        <p v-if="!files.length" class="text-center py-8 text-gray-500 dark:text-gray-400">No files found in this stage.</p>
       </div>
   </div>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, RouterLink } from 'vue-router';
 import { useHealth } from '../composables/useHealth.js';
 
 const route = useRoute();
@@ -62,8 +66,9 @@ const fetchFiles = async () => {
   try {
     if (!canQuery('filesEndpoint')) return;
 
-    const response = await fetch(`${apiUrl}/stages/${stageId}/files`);
+    const response = await fetch(`${apiUrl}/api/v1/stages/${stageId}/files`);
     if (!response.ok) {
+      // The legacy endpoint may not exist; surface a clear message.
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     files.value = await response.json();

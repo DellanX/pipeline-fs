@@ -34,13 +34,15 @@ pub async fn serve_routes(state: &AppState){
             Method::POST,
             Method::PUT,
             Method::DELETE,
+            Method::HEAD,
+            Method::OPTIONS,
         ])
         .allow_headers(tower_http::cors::Any);
 
     let router = Router::new()
         .nest("/api/v1", apiv1::register_apiv1_routes())
         .nest("/graph/v1", graphv1::register_graph_v1_routes(state))
-        .nest("/s3", s3::register_s3_routes(state))
+        .nest_service("/s3", s3::register_s3_routes(state))
         .fallback_service(ui::register_ui_routes())
         .layer(cors);
     
