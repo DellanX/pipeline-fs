@@ -37,6 +37,17 @@
           </button>
         </div>
 
+        <div class="mt-2 grid grid-cols-2 gap-2">
+          <label class="block">
+            <span class="mb-1 block text-[11px] font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500">Id (optional)</span>
+            <input :value="item.id ?? ''" placeholder="e.g. nightly" class="w-full rounded-lg border border-gray-300 bg-gray-50 px-2.5 py-1.5 font-mono text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200" @input="setId(item, $event)" />
+          </label>
+          <label class="flex items-center gap-2 pt-5 text-xs text-gray-600 dark:text-gray-300">
+            <input type="checkbox" :checked="item.enabled !== false" @change="setEnabled(item, $event)" />
+            Enabled
+          </label>
+        </div>
+
         <div class="mt-2">
           <p class="mb-1 text-[11px] font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500">Parameters (JSON)</p>
           <JsonValueField
@@ -45,6 +56,14 @@
             @update:model-value="setParameters(item, $event)"
           />
         </div>
+
+        <details class="mt-2">
+          <summary class="cursor-pointer text-[11px] font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500">Run-cause filter (when)</summary>
+          <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">Optional. Limit this item to specific causes (manual/scheduled/push/startup/api) or trigger ids/types.</p>
+          <div class="mt-2">
+            <JsonValueField :model-value="item.when ?? null" :rows="3" @update:model-value="setWhen(item, $event)" />
+          </div>
+        </details>
       </li>
     </ul>
 
@@ -56,10 +75,13 @@
 import JsonValueField from '@/components/JsonValueField.vue';
 
 type PolicyItem = {
+  id?: string | null;
   triggerType?: string | null;
   conditionType?: string | null;
   actionType?: string | null;
   parameters?: unknown;
+  enabled?: boolean | null;
+  when?: unknown;
 };
 
 const props = defineProps<{
@@ -77,8 +99,17 @@ function setParameters(item: PolicyItem, value: unknown) {
   item.parameters = value;
 }
 
+function setId(item: PolicyItem, event: Event) {
+  item.id = (event.target as HTMLInputElement).value || null;
+}
+function setEnabled(item: PolicyItem, event: Event) {
+  item.enabled = (event.target as HTMLInputElement).checked;
+}
+function setWhen(item: PolicyItem, value: unknown) {
+  item.when = value;
+}
 function add() {
-  props.items.push({ [props.typeKey]: '', parameters: null });
+  props.items.push({ [props.typeKey]: '', parameters: null, enabled: true, id: null, when: null });
 }
 
 function remove(index: number) {

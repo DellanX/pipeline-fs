@@ -1,57 +1,23 @@
 query Config {
   config {
-    server {
-      port
-      corsOrigins
-    }
-
-    root {
-      name
-      path
-      tags
-    }
-
-    anchor {
-      name
-      path
-      tags
-    }
-
+    server { port corsOrigins }
+    root { name path tags }
+    anchor { name path tags }
     anchorPolicy {
-      triggers {
-        triggerType
-        parameters
-      }
-      conditions {
-        conditionType
-        parameters
-      }
+      triggers { id triggerType parameters enabled }
+      conditions { id conditionType parameters enabled when { kinds triggerIds triggerTypes } }
     }
-
-    nodes {
-      id
-      mode
-      name
-      path
-      tags
-    }
-
+    nodes { id mode name path tags }
     edges {
       id
       source
       destination
-      triggers {
-        triggerType
-        parameters
-      }
-      conditions {
-        conditionType
-        parameters
-      }
-      actions {
-        actionType
-        parameters
-      }
+      triggers { id triggerType parameters enabled }
+      conditions { id conditionType parameters enabled when { kinds triggerIds triggerTypes } }
+      transfer { mode strategy onConflict push { enabled wait timeoutSeconds onDownstreamFailure maxDepth evaluateConditions } }
+      preActions { id actionType parameters enabled when { kinds triggerIds triggerTypes } }
+      postActions { id actionType parameters enabled when { kinds triggerIds triggerTypes } }
+      actions { id actionType parameters enabled when { kinds triggerIds triggerTypes } }
     }
   }
 }

@@ -44,7 +44,8 @@ impl PipelineConfig {
     pub fn load_or_create(config_path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         if config_path.exists() {
             let contents = std::fs::read_to_string(config_path)?;
-            let config: PipelineConfig = serde_yaml::from_str(&contents)?;
+            let mut config: PipelineConfig = serde_yaml::from_str(&contents)?;
+            config.normalize();
             Ok(config)
         } else {
             // Create default config
@@ -55,8 +56,15 @@ impl PipelineConfig {
         }
     }
 
+    /// Normalize legacy/deprecated config shapes (e.g. actions -> post_actions).
+    pub fn normalize(&mut self) {
+        self.edges = self.edges.drain(..).map(|e| e.normalized()).collect();
+    }
+
     pub fn save(&self, config_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let serialized = serde_yaml::to_string(self)?;
+        let mut normalized = self.clone();
+        normalized.normalize();
+        let serialized = serde_yaml::to_string(&normalized)?;
         std::fs::write(config_path, serialized)?;
         Ok(())
     }
@@ -224,6 +232,7 @@ impl PipelineConfig {
         &mut self,
         data: MigrationConfig,
     ) -> Option<MigrationConfig> {
+        let data = data.normalized();
         let edge = self
             .edges
             .iter_mut()
@@ -236,6 +245,7 @@ impl PipelineConfig {
 
 
     pub fn create_migration(&mut self, data: MigrationConfig) -> MigrationConfig {
+        let data = data.normalized();
         self.edges.push(data.clone());
         data
     }

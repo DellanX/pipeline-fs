@@ -265,7 +265,7 @@
                       </p>
                       <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                         <template v-if="segment.edge">
-                          {{ segment.edge.triggers.length }} triggers · {{ segment.edge.conditions.length }} conditions · {{ segment.edge.actions.length }} actions
+                          {{ segment.edge.triggers.length }} triggers · {{ segment.edge.conditions.length }} conditions · {{ (segment.edge.preActions?.length||0) + (segment.edge.postActions?.length||segment.edge.actions?.length||0) }} actions · {{ segment.edge.transfer?.mode || 'move' }}/{{ segment.edge.transfer?.strategy || 'direct' }}
                         </template>
                         <template v-else>
                           No edge found for this link. You can create one by reconfiguring.
@@ -562,7 +562,10 @@ async function addNodeAtEnd() {
       destination: id,
       triggers: [],
       conditions: [],
-      actions: [{ actionType: 'demote', parameters: null }],
+      transfer: { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } },
+      preActions: [],
+      postActions: [],
+      actions: [],
     });
   });
 }
@@ -594,7 +597,10 @@ async function insertNodeBefore(targetNodeId: string) {
         destination: newId,
         triggers: [],
         conditions: [],
-        actions: [{ actionType: 'demote', parameters: null }],
+        transfer: { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } },
+      preActions: [],
+      postActions: [],
+      actions: [],
       });
     }
 
@@ -604,7 +610,10 @@ async function insertNodeBefore(targetNodeId: string) {
       destination: targetNodeId,
       triggers: [],
       conditions: [],
-      actions: [{ actionType: 'demote', parameters: null }],
+      transfer: { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } },
+      preActions: [],
+      postActions: [],
+      actions: [],
     });
   });
 }
@@ -619,7 +628,10 @@ async function createEdgeForSegment(segment: ChainSegment) {
       destination: segment.node.id,
       triggers: [],
       conditions: [],
-      actions: [{ actionType: 'demote', parameters: null }],
+      transfer: { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } },
+      preActions: [],
+      postActions: [],
+      actions: [],
     });
   });
 }
@@ -652,7 +664,10 @@ async function removeNodeFromChain(node: StageConfig) {
             destination: oe.destination,
             triggers: oe.triggers ?? [],
             conditions: oe.conditions ?? [],
-            actions: oe.actions ?? [],
+            transfer: oe.transfer ?? { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } },
+            preActions: oe.preActions ?? [],
+            postActions: oe.postActions ?? (oe.actions ?? []),
+            actions: oe.actions ?? (oe.postActions ?? []),
           });
         }
       }

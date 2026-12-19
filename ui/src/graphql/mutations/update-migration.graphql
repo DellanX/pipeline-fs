@@ -3,17 +3,11 @@ mutation UpdateMigration($input: MigrationConfigInput!) {
     id
     source
     destination
-    triggers {
-      triggerType
-      parameters
-    }
-    conditions {
-      conditionType
-      parameters
-    }
-    actions {
-      actionType
-      parameters
-    }
+    triggers { id triggerType parameters enabled }
+    conditions { id conditionType parameters enabled when { kinds triggerIds triggerTypes } }
+    transfer { mode strategy onConflict push { enabled wait timeoutSeconds onDownstreamFailure maxDepth evaluateConditions } }
+    preActions { id actionType parameters enabled when { kinds triggerIds triggerTypes } }
+    postActions { id actionType parameters enabled when { kinds triggerIds triggerTypes } }
+    actions { id actionType parameters enabled when { kinds triggerIds triggerTypes } }
   }
 }

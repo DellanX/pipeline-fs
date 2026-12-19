@@ -18,7 +18,10 @@ async fn main() -> anyhow::Result<()> {
 
     let config_path = "config.yaml".to_string();
     let state = AppState::load_or_create(Path::new(&config_path));
-    
+
+    // Start background migration scheduler (cron/schedule/interval/on_start triggers).
+    migration::scheduler::start_scheduler(state.clone());
+
     router::serve_routes(&state).await;
 
     Ok(())

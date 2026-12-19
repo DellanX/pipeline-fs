@@ -24,6 +24,8 @@ async-graphql = "7.2.1"
 async-graphql-axum = "7.2.1"
 uuid = { version = "1.29.3", features = ["v4", "v8"] }
 env_logger = "0.11.12"
+log = "0.4"
+chrono = { version = "0.4", features = ["clock"] }
 s3s = "0.17.0"
 async-trait = "0.1.92"
 tokio-stream = "0.1.19"

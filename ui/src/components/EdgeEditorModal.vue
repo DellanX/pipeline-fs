@@ -75,11 +75,44 @@
             type-key="conditionType"
             :items="draft.conditions"
           />
+          <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950">
+            <p class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Transfer</p>
+            <label class="block text-sm mb-2">
+              <span class="text-gray-500 dark:text-gray-400">Mode</span>
+              <select v-model="draft.transfer.mode" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="move">move (copy + verify + delete source)</option>
+                <option value="copy">copy (keep source)</option>
+              </select>
+            </label>
+            <label class="block text-sm mb-2">
+              <span class="text-gray-500 dark:text-gray-400">Strategy</span>
+              <select v-model="draft.transfer.strategy" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="direct">direct</option>
+                <option value="push">push (cascade then transfer)</option>
+              </select>
+            </label>
+            <label class="block text-sm mb-2">
+              <span class="text-gray-500 dark:text-gray-400">Conflict</span>
+              <select v-model="draft.transfer.onConflict" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="overwrite">overwrite</option>
+              </select>
+            </label>
+            <p class="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Push strategy offloads destination outbound edges first (cause=push), waits, then runs this transfer. Manual run bypasses triggers/conditions/actions.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <PolicyListEditor
-            label="Actions"
+            label="Pre-actions"
             type-label="Action type"
             type-key="actionType"
-            :items="draft.actions"
+            :items="draft.preActions"
+          />
+          <PolicyListEditor
+            label="Post-actions"
+            type-label="Action type"
+            type-key="actionType"
+            :items="draft.postActions"
           />
         </div>
       </div>
@@ -132,7 +165,16 @@ const emit = defineEmits<{
 
 const store = usePipelineStore();
 const dialog = ref<HTMLDialogElement | null>(null);
-const draft = reactive<MigrationConfig>(clone(props.edge));
+const draft = reactive<MigrationConfig>(normalizeEdge(clone(props.edge)));
+
+function normalizeEdge(edge: MigrationConfig): MigrationConfig {
+  const e: any = edge as any;
+  if (!e.transfer) e.transfer = { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } };
+  if (!e.preActions) e.preActions = [];
+  if (!e.postActions) e.postActions = e.actions ?? [];
+  if (!e.actions) e.actions = e.postActions ?? [];
+  return e as MigrationConfig;
+}
 
 const stageOptions = computed(() => {
   const options = [...props.stages];
@@ -177,7 +219,11 @@ async function remove() {
 }
 
 function toInput(): MigrationConfigInput {
-  return JSON.parse(JSON.stringify(draft)) as MigrationConfigInput;
+  const v = JSON.parse(JSON.stringify(draft));
+  // keep deprecated alias in sync for older servers/clients
+  v.actions = v.postActions ?? [];
+  if (!v.transfer) v.transfer = { mode: 'move', strategy: 'direct', onConflict: 'overwrite', push: { enabled: true, wait: true, timeoutSeconds: 600, onDownstreamFailure: 'abort', maxDepth: 8, evaluateConditions: true } };
+  return v as MigrationConfigInput;
 }
 
 function clone(edge: MigrationConfig): MigrationConfig {

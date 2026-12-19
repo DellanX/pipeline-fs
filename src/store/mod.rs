@@ -1,12 +1,13 @@
 use std::{path::{Path, PathBuf}, sync::{Arc, RwLock}};
 
-use crate::{config::pipeline::PipelineConfig, migration::MigrationLockManager};
+use crate::{config::pipeline::PipelineConfig, migration::{MigrationLockManager, registry::MigrationRegistry}};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config_path: Arc<RwLock<PathBuf>>,
     pub config: Arc<RwLock<PipelineConfig>>,
     pub migration_locks: MigrationLockManager,
+    pub migration_registry: Arc<MigrationRegistry>,
 }
 
 impl AppState {
@@ -15,6 +16,7 @@ impl AppState {
             config_path: Arc::new(RwLock::new(config_path.to_path_buf())),
             config: Arc::new(RwLock::new(PipelineConfig::load_or_create(config_path).unwrap())),
             migration_locks: MigrationLockManager::new(),
+            migration_registry: Arc::new(MigrationRegistry::with_builtins()),
         }
     }
 

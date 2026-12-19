@@ -6,26 +6,11 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use async_graphql::SimpleObject;
-use serde::{Deserialize, Serialize};
-
-use crate::{services::files, store::AppState};
+use crate::{config::migration::TransferConfig, services::files, store::AppState};
 
 use super::lock::MigrationLockManager;
-
-#[derive(Debug, Clone, SimpleObject, Serialize, Deserialize)]
-pub struct MigrationRunResult {
-    pub edge_id: String,
-    pub source: String,
-    pub destination: String,
-    pub copied_files: u64,
-    pub copied_dirs: u64,
-    pub tombstones_copied: u64,
-    pub tombstones_removed: u64,
-    pub source_entries_removed: u64,
-    pub skipped_changed: u64,
-    pub errors: Vec<String>,
-}
+use super::registry::{ActionContext, EvalContext, MigrationRegistry};
+use super::types::{MigrationRunResult, RunCause, TransferPlan};
 
 #[derive(Debug)]
 struct FileSnapshot {
@@ -90,7 +75,6 @@ fn copy_file_atomic(src: &Path, dst: &Path) -> io::Result<()> {
     Ok(())
 }
 
-
 fn remove_empty_dirs_upwards(start: &Path, stop: &Path) {
     let mut cur = start.to_path_buf();
     loop {
@@ -119,6 +103,20 @@ pub fn resolve_edge(state: &AppState, edge_id: &str) -> Result<(String, String, 
     Ok((resolved_edge_id, source_key, dest_key, src.path, dst.path))
 }
 
+pub fn resolve_plan(state: &AppState, edge_id: &str, transfer_override: Option<TransferConfig>) -> Result<TransferPlan, String> {
+    let (resolved_edge_id, source_key, dest_key, source_path, dest_path) = resolve_edge(state, edge_id)?;
+    let cfg = state.config.read().unwrap();
+    let (transfer, conditions, pre_actions, post_actions) = if resolved_edge_id == "root->anchor" {
+        let t = transfer_override.unwrap_or_default();
+        (t, cfg.anchor_policy.conditions.clone(), vec![], vec![])
+    } else {
+        let edge = cfg.edges.iter().find(|e| e.id == resolved_edge_id).ok_or_else(|| format!("unknown edge '{edge_id}'"))?;
+        let t = transfer_override.unwrap_or_else(|| edge.transfer.clone());
+        (t, edge.conditions.clone(), edge.pre_actions.clone(), edge.effective_post_actions())
+    };
+    Ok(TransferPlan { edge_id: resolved_edge_id, source_key, dest_key, source_path, dest_path, transfer, conditions, pre_actions, post_actions })
+}
+
 fn stages_after(config: &crate::config::pipeline::PipelineConfig, dest_key: &str) -> Vec<PathBuf> {
     let mounts = config.get_stage_mounts();
     let dest_path = config.mount_for_key(dest_key).map(|m| m.path).unwrap_or_default();
@@ -126,12 +124,8 @@ fn stages_after(config: &crate::config::pipeline::PipelineConfig, dest_key: &str
     let mut out = Vec::new();
     for m in mounts {
         let p = m.path.clone();
-        if seen {
-            out.push(PathBuf::from(&p));
-        }
-        if p == dest_path {
-            seen = true;
-        }
+        if seen { out.push(PathBuf::from(&p)); }
+        if p == dest_path { seen = true; }
     }
     out
 }
@@ -141,16 +135,12 @@ fn has_real_entry_under(root: &Path, subpath: &str) -> bool {
     let p = if clean.is_empty() { root.to_path_buf() } else { root.join(&clean) };
     if p.is_file() || p.is_symlink() { return true; }
     if p.is_dir() {
-        // any real descendant
         let mut stack = vec![p];
         while let Some(cur) = stack.pop() {
             if let Ok(rd) = fs::read_dir(&cur) {
                 for e in rd.flatten() {
                     let path = e.path();
-                    // skip .pipelinefs
-                    if let Ok(rel) = path.strip_prefix(root) {
-                        if is_internal(rel) { continue; }
-                    }
+                    if let Ok(rel) = path.strip_prefix(root) { if is_internal(rel) { continue; } }
                     if let Ok(meta) = e.metadata() {
                         if meta.is_file() || meta.is_symlink() { return true; }
                         if meta.is_dir() { stack.push(path); }
@@ -165,9 +155,7 @@ fn has_real_entry_under(root: &Path, subpath: &str) -> bool {
 fn tombstone_needed_below_destination(state: &AppState, dest_key: &str, subpath: &str) -> bool {
     let config = state.config.read().unwrap();
     for root in stages_after(&config, dest_key) {
-        if has_real_entry_under(&root, subpath) {
-            return true;
-        }
+        if has_real_entry_under(&root, subpath) { return true; }
     }
     false
 }
@@ -181,23 +169,11 @@ fn collect_real_entries(source_root: &Path) -> Vec<PathBuf> {
             let rel = match path.strip_prefix(root) { Ok(r) => r.to_path_buf(), Err(_) => continue };
             if is_internal(&rel) { continue; }
             let meta = match fs::symlink_metadata(&path) { Ok(m) => m, Err(_) => continue };
-            if meta.is_dir() {
-                walk(&path, root, out);
-                out.push(path); // dir after children
-            } else {
-                out.push(path);
-            }
+            if meta.is_dir() { walk(&path, root, out); out.push(path); } else { out.push(path); }
         }
     }
-    if source_root.exists() {
-        walk(source_root, source_root, &mut out);
-    }
-    // sort by depth desc then path for stable child-before-parent behavior
-    out.sort_by(|a,b| {
-        let da = a.components().count();
-        let db = b.components().count();
-        db.cmp(&da).then_with(|| a.cmp(b))
-    });
+    if source_root.exists() { walk(source_root, source_root, &mut out); }
+    out.sort_by(|a,b| { let da = a.components().count(); let db = b.components().count(); db.cmp(&da).then_with(|| a.cmp(b)) });
     out
 }
 
@@ -209,9 +185,8 @@ fn collect_tombstone_markers(source_root: &Path) -> Vec<(String, PathBuf)> {
         for e in rd.flatten() {
             let path = e.path();
             let meta = match fs::symlink_metadata(&path) { Ok(m) => m, Err(_) => continue };
-            if meta.is_dir() {
-                walk(&path, base, out);
-            } else if meta.is_file() {
+            if meta.is_dir() { walk(&path, base, out); }
+            else if meta.is_file() {
                 if let Ok(rel) = path.strip_prefix(base) {
                     let key = rel.to_string_lossy().replace('\\', "/");
                     out.push((key, path));
@@ -220,19 +195,152 @@ fn collect_tombstone_markers(source_root: &Path) -> Vec<(String, PathBuf)> {
         }
     }
     if base.exists() { walk(&base, &base, &mut out); }
-    out.sort_by(|a,b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0))); // deeper first
+    out.sort_by(|a,b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
     out
 }
 
+fn scan_source_stats(source_root: &Path) -> (u64, u64, Option<u128>) {
+    let mut entries = 0u64;
+    let mut bytes = 0u64;
+    let mut latest: Option<u128> = None;
+    for p in collect_real_entries(source_root) {
+        if let Ok(m) = fs::symlink_metadata(&p) {
+            if m.is_file() { bytes = bytes.saturating_add(m.len()); entries += 1; }
+            else if m.is_dir() { entries += 1; }
+            if let Some(modified) = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()) {
+                latest = Some(latest.map(|c| c.max(modified)).unwrap_or(modified));
+            }
+        }
+    }
+    // include tombstones as changes/entries
+    for (_k, p) in collect_tombstone_markers(source_root) {
+        entries += 1;
+        if let Ok(m) = fs::symlink_metadata(&p) {
+            if let Some(modified) = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()) {
+                latest = Some(latest.map(|c| c.max(modified)).unwrap_or(modified));
+            }
+        }
+    }
+    (entries, bytes, latest)
+}
+
+fn destination_free_bytes(path: &Path) -> Option<u64> {
+    // best-effort: use statvfs on unix
+    #[cfg(unix)]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let c = CString::new(path.as_os_str().as_bytes()).ok()?;
+        unsafe {
+            let mut s: libc::statvfs = std::mem::zeroed();
+            if libc::statvfs(c.as_ptr(), &mut s) == 0 {
+                let free = (s.f_bavail as u64).saturating_mul(s.f_frsize as u64);
+                return Some(free);
+            }
+        }
+        None
+    }
+    #[cfg(not(unix))]
+    { let _ = path; None }
+}
+
+fn empty_report(plan: &TransferPlan, cause: &RunCause) -> MigrationRunResult {
+    MigrationRunResult {
+        edge_id: plan.edge_id.clone(), source: plan.source_key.clone(), destination: plan.dest_key.clone(),
+        cause_kind: cause.kind.clone(), trigger_id: cause.trigger_id.clone(),
+        mode: plan.transfer.mode.clone(), strategy: plan.transfer.strategy.clone(),
+        copied_files: 0, copied_dirs: 0, tombstones_copied: 0, tombstones_removed: 0,
+        source_entries_removed: 0, skipped_changed: 0, skipped_condition: false, errors: vec![],
+    }
+}
+
 pub fn run_manual_migration(state: &AppState, edge_id: &str) -> Result<MigrationRunResult, String> {
-    let (resolved_edge_id, source_key, dest_key, source_path, dest_path) = resolve_edge(state, edge_id)?;
-    let src_root = PathBuf::from(&source_path);
-    let dst_root = PathBuf::from(&dest_path);
+    // Manual migration bypasses triggers/conditions/actions by design.
+    let plan = resolve_plan(state, edge_id, Some(TransferConfig { mode: "move".into(), strategy: "direct".into(), on_conflict: "overwrite".into(), push: Default::default() }))?;
+    run_transfer(state, &plan, &RunCause::manual(), false)
+}
+
+pub fn run_edge(state: &AppState, edge_id: &str, cause: &RunCause, transfer_override: Option<TransferConfig>) -> Result<MigrationRunResult, String> {
+    let plan = resolve_plan(state, edge_id, transfer_override)?;
+    let registry = MigrationRegistry::with_builtins();
+    // strategy: push => cascade then transfer
+    if plan.transfer.strategy == "push" {
+        run_with_push_cascade(state, &registry, &plan, cause, 0, &mut vec![])?;
+    }
+    run_transfer(state, &plan, cause, true)
+}
+
+fn run_with_push_cascade(state: &AppState, _registry: &MigrationRegistry, plan: &TransferPlan, _cause: &RunCause, depth: u32, stack: &mut Vec<String>) -> Result<(), String> {
+    let push = &plan.transfer.push;
+    if !push.enabled { return Ok(()); }
+    if depth > push.max_depth { return Err(format!("push cascade max_depth exceeded at edge {}", plan.edge_id)); }
+    if stack.contains(&plan.edge_id) { return Err(format!("push cascade cycle detected at edge {}", plan.edge_id)); }
+    stack.push(plan.edge_id.clone());
+
+    // Find downstream edges from destination (outbound). Deterministic config order.
+    let downstream: Vec<String> = {
+        let cfg = state.config.read().unwrap();
+        cfg.edges.iter().filter(|e| {
+            cfg.resolve_stage_key(&e.source).as_deref() == Some(plan.dest_key.as_str())
+        }).map(|e| e.id.clone()).collect()
+    };
+
+    for down_id in downstream {
+        let down_plan = resolve_plan(state, &down_id, None)?;
+        let down_cause = RunCause::push(plan.edge_id.clone());
+
+        // Cascade then transfer: if downstream is itself a push strategy, offload its
+        // downstreams first (recursively) so the far end is emptied before this edge moves.
+        if down_plan.transfer.strategy == "push" {
+            run_with_push_cascade(state, _registry, &down_plan, &down_cause, depth + 1, stack)?;
+        }
+
+        // Run downstream edge as a normal migration (acquires/releases its own locks).
+        let res = run_transfer(state, &down_plan, &down_cause, down_plan.transfer.push.evaluate_conditions);
+        match res {
+            Ok(r) => {
+                if !r.errors.is_empty() && push.on_downstream_failure != "continue" {
+                    return Err(format!("downstream edge {} failed: {}", down_id, r.errors.join("; ")));
+                }
+                if r.skipped_condition {
+                    log::info!("downstream push edge {} skipped by condition: {:?}", down_id, r.errors);
+                }
+            }
+            Err(e) => {
+                if push.on_downstream_failure == "continue" {
+                    log::warn!("downstream push edge {} failed but continuing: {e}", down_id);
+                } else {
+                    return Err(format!("downstream push edge {} failed: {e}", down_id));
+                }
+            }
+        }
+    }
+    stack.pop();
+    Ok(())
+}
+
+fn run_transfer(state: &AppState, plan: &TransferPlan, cause: &RunCause, evaluate: bool) -> Result<MigrationRunResult, String> {
+    let src_root = PathBuf::from(&plan.source_path);
+    let dst_root = PathBuf::from(&plan.dest_path);
     if !src_root.exists() { return Err(format!("source path does not exist: {}", src_root.display())); }
     if !dst_root.exists() { fs::create_dir_all(&dst_root).map_err(|e| format!("failed to create destination root: {e}"))?; }
 
+    let registry = MigrationRegistry::with_builtins();
+    // Conditions (edge-gating) are read-only checks before taking transfer locks.
+    if evaluate {
+        let (entries, bytes, latest) = scan_source_stats(&src_root);
+        let dest_free = destination_free_bytes(&dst_root);
+        let ctx = EvalContext { cause: cause.clone(), plan: plan.clone(), source_entries: entries, source_bytes: bytes, latest_source_change_ms: latest, destination_free_bytes: dest_free };
+        if let Err(reason) = registry.evaluate_conditions(&ctx, &plan.conditions) {
+            let mut r = empty_report(plan, cause);
+            r.skipped_condition = true;
+            r.errors.push(reason);
+            return Ok(r);
+        }
+    }
+
     // Lock non-root nodes involved (node is single-use).
-    let lock_keys = MigrationLockManager::normalize_keys([source_key.clone(), dest_key.clone()]);
+    let lock_keys = MigrationLockManager::normalize_keys([plan.source_key.clone(), plan.dest_key.clone()]);
     let mut roots: HashMap<String, PathBuf> = HashMap::new();
     {
         let cfg = state.config.read().unwrap();
@@ -243,22 +351,18 @@ pub fn run_manual_migration(state: &AppState, edge_id: &str) -> Result<Migration
     }
     let timeout = Duration::from_secs(state.config.read().unwrap().server.migration_lock_timeout());
     let locks = state.migration_locks.clone();
-    let owner = format!("manual-{}", uuid::Uuid::new_v4());
+    let owner = format!("migration-{}", uuid::Uuid::new_v4());
     let guard = locks.try_acquire(&roots, &lock_keys, &owner, timeout).map_err(|e| e.message)?;
-    let _guard = guard; // dropped at end
+    let _guard = guard;
 
-    let mut report = MigrationRunResult {
-        edge_id: resolved_edge_id,
-        source: source_key.clone(),
-        destination: dest_key.clone(),
-        copied_files: 0,
-        copied_dirs: 0,
-        tombstones_copied: 0,
-        tombstones_removed: 0,
-        source_entries_removed: 0,
-        skipped_changed: 0,
-        errors: Vec::new(),
-    };
+    // Pre-actions run after lock + conditions, before any bytes move.
+    if evaluate {
+        let actx = ActionContext { cause: cause.clone(), plan: plan.clone(), phase: "pre".into(), result: None };
+        registry.run_actions("pre", &actx, &plan.pre_actions).map_err(|e| format!("pre_action failed: {e}"))?;
+    }
+
+    let mut report = empty_report(plan, cause);
+    let copy_mode = plan.transfer.mode == "copy";
 
     // 1) real entries
     for src_path in collect_real_entries(&src_root) {
@@ -272,8 +376,8 @@ pub fn run_manual_migration(state: &AppState, edge_id: &str) -> Result<Migration
                 Ok(_) => {
                     let _ = fs::set_permissions(&dst_path, meta.permissions());
                     report.copied_dirs += 1;
-                    // remove source dir if empty (never remove stage root)
-                    if src_path != src_root {
+                    // remove source dir if empty (never remove stage root), only in move mode and non-root
+                    if !copy_mode && plan.source_key != "root" && src_path != src_root {
                         if fs::remove_dir(&src_path).is_ok() { report.source_entries_removed += 1; }
                     }
                 }
@@ -282,10 +386,9 @@ pub fn run_manual_migration(state: &AppState, edge_id: &str) -> Result<Migration
             continue;
         }
 
-        // file/symlink: copy then verify then delete
         let before = snap(&src_path);
         if !before.exists || !before.is_file {
-            // skip non-regular files for now (symlinks/devices) - could be extended
+            // skip non-regular files for now
             continue;
         }
         if let Err(e) = copy_file_atomic(&src_path, &dst_path) {
@@ -299,34 +402,34 @@ pub fn run_manual_migration(state: &AppState, edge_id: &str) -> Result<Migration
         }
         report.copied_files += 1;
 
-        // delete source only after verified copy
-        if source_key == "root" {
-            let after_src = snap(&src_path);
-            if unchanged(&before, &after_src) {
+        if !copy_mode {
+            if plan.source_key == "root" {
+                let after_src = snap(&src_path);
+                if unchanged(&before, &after_src) {
+                    match fs::remove_file(&src_path) {
+                        Ok(_) => { report.source_entries_removed += 1; }
+                        Err(e) => report.errors.push(format!("remove source {}: {e}", src_path.display())),
+                    }
+                } else {
+                    report.skipped_changed += 1;
+                }
+            } else {
                 match fs::remove_file(&src_path) {
                     Ok(_) => { report.source_entries_removed += 1; }
                     Err(e) => report.errors.push(format!("remove source {}: {e}", src_path.display())),
                 }
-            } else {
-                report.skipped_changed += 1;
             }
-        } else {
-            match fs::remove_file(&src_path) {
-                Ok(_) => { report.source_entries_removed += 1; }
-                Err(e) => report.errors.push(format!("remove source {}: {e}", src_path.display())),
+            if let Some(parent) = src_path.parent() {
+                remove_empty_dirs_upwards(parent, &src_root);
             }
-        }
-        if let Some(parent) = src_path.parent() {
-            remove_empty_dirs_upwards(parent, &src_root);
         }
     }
 
     // 2) tombstone markers
     for (subpath, tomb_path) in collect_tombstone_markers(&src_root) {
-        let needed_below = tombstone_needed_below_destination(state, &dest_key, &subpath);
+        let needed_below = tombstone_needed_below_destination(state, &plan.dest_key, &subpath);
         let dst_tomb = files::get_tombstone_path(&dst_root, &subpath);
         if needed_below {
-            // copy marker to destination, verify, then delete source marker
             if let Err(e) = copy_file_atomic(&tomb_path, &dst_tomb) {
                 report.errors.push(format!("copy tombstone {}: {e}", subpath));
                 continue;
@@ -336,33 +439,42 @@ pub fn run_manual_migration(state: &AppState, edge_id: &str) -> Result<Migration
                 continue;
             }
             report.tombstones_copied += 1;
-            match fs::remove_file(&tomb_path) {
-                Ok(_) => { report.tombstones_removed += 1; report.source_entries_removed += 1; }
-                Err(e) => report.errors.push(format!("remove source tombstone {}: {e}", subpath)),
+            if !copy_mode {
+                match fs::remove_file(&tomb_path) {
+                    Ok(_) => { report.tombstones_removed += 1; report.source_entries_removed += 1; }
+                    Err(e) => report.errors.push(format!("remove source tombstone {}: {e}", subpath)),
+                }
             }
         } else {
-            // destination is boundary: delete both source and dest tombstones
-            match fs::remove_file(&tomb_path) {
-                Ok(_) => { report.tombstones_removed += 1; report.source_entries_removed += 1; }
-                Err(e) => report.errors.push(format!("remove source tombstone {}: {e}", subpath)),
+            // destination is boundary: delete both source and dest tombstones (only in move mode)
+            if !copy_mode {
+                match fs::remove_file(&tomb_path) {
+                    Ok(_) => { report.tombstones_removed += 1; report.source_entries_removed += 1; }
+                    Err(e) => report.errors.push(format!("remove source tombstone {}: {e}", subpath)),
+                }
+                if dst_tomb.is_file() || dst_tomb.is_symlink() { let _ = fs::remove_file(&dst_tomb); report.tombstones_removed += 1; }
+                else if dst_tomb.is_dir() { let _ = fs::remove_dir_all(&dst_tomb); }
             }
-            if dst_tomb.is_file() || dst_tomb.is_symlink() {
-                let _ = fs::remove_file(&dst_tomb);
-                report.tombstones_removed += 1;
-            } else if dst_tomb.is_dir() {
-                let _ = fs::remove_dir_all(&dst_tomb);
-            }
+            // in copy mode, boundary tombstones are left as-is (no-op)
         }
-        if let Some(parent) = tomb_path.parent() {
-            // only clean inside tombstone tree
-            let stop = src_root.join(".pipelinefs").join("tombstones");
-            remove_empty_dirs_upwards(parent, &stop);
+        if !copy_mode {
+            if let Some(parent) = tomb_path.parent() {
+                let stop = src_root.join(".pipelinefs").join("tombstones");
+                remove_empty_dirs_upwards(parent, &stop);
+            }
         }
     }
 
     // release locks explicitly (removes file locks too)
     locks.release_with_roots(&roots, &owner, &lock_keys);
     std::mem::forget(_guard);
+
+    if evaluate && report.errors.is_empty() {
+        let actx = ActionContext { cause: cause.clone(), plan: plan.clone(), phase: "post".into(), result: Some(report.clone()) };
+        if let Err(e) = registry.run_actions("post", &actx, &plan.post_actions) {
+            report.errors.push(format!("post_action failed: {e}"));
+        }
+    }
 
     Ok(report)
 }

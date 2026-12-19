@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::Path};
 
 use async_graphql::{Context, Object};
 
-use crate::{config::pipeline::PipelineConfig, payloads::{FileDescription, StorageDescription}, services::{filemeta, files}, store::AppState};
+use crate::{config::pipeline::PipelineConfig, migration::PluginTypeInfo, payloads::{FileDescription, StorageDescription}, services::{filemeta, files}, store::AppState};
 
 
 pub struct QueryRoot;
@@ -81,5 +81,11 @@ impl QueryRoot {
 
     async fn files_directory_walk(&self, ctx: &Context<'_>, subpath: String) -> Vec<FileDescription> {
         files::directory_walk(ctx.data:: <AppState>().unwrap(), &subpath)
+    }
+
+    /// Built-in/registered migration plugin types (triggers/conditions/actions).
+    /// External injection is done by compiling a Rust plugin that registers types.
+    async fn migration_plugin_types(&self, ctx: &Context<'_>) -> Vec<PluginTypeInfo> {
+        ctx.data::<AppState>().unwrap().migration_registry.list_plugin_types()
     }
 }

@@ -1,6 +1,6 @@
 use async_graphql::{Context, Object};
 
-use crate::{config::{migration::MigrationConfig, mount::MountConfig, pipeline::PipelineConfig, policy::PolicyConfig, server::ServerConfig, stage::{StageConfig, StageData}}, migration::{run_manual_migration, MigrationRunResult}, store::AppState};
+use crate::{config::{migration::MigrationConfig, mount::MountConfig, pipeline::PipelineConfig, policy::PolicyConfig, server::ServerConfig, stage::{StageConfig, StageData}}, migration::{MigrationRunResult, RunCause, manual, run_manual_migration}, store::AppState};
 
 pub struct MutationRoot;
 
@@ -140,7 +140,7 @@ impl MutationRoot {
             })
     }
 
-    /// Manually execute a migration for an edge, bypassing triggers/rules.
+    /// Manually execute a migration for an edge, bypassing triggers/rules/conditions/actions.
     /// `edge_id` may be a configured edge id or "root->anchor" for the fixed ingress edge.
     async fn run_migration(
         &self,
@@ -148,8 +148,25 @@ impl MutationRoot {
         edge_id: String,
     ) -> async_graphql::Result<MigrationRunResult> {
         let state = ctx.data::<AppState>().unwrap().clone();
-        // run blocking fs work off the async executor
-        tokio::task::spawn_blocking(move || run_manual_migration(&state, &edge_id))
+        tokio::task::spawn_blocking(move || manual::run_manual_migration(&state, &edge_id))
+            .await
+            .map_err(|e| async_graphql::Error::new(format!("migration task failed: {e}")))?
+            .map_err(async_graphql::Error::new)
+    }
+
+    /// Run a migration edge with full evaluation (conditions + pre/post actions).
+    /// cause_kind defaults to "api". Manual bypass remains available via runMigration.
+    async fn run_migration_edge(
+        &self,
+        ctx: &Context<'_>,
+        edge_id: String,
+        cause_kind: Option<String>,
+        trigger_id: Option<String>,
+    ) -> async_graphql::Result<MigrationRunResult> {
+        let state = ctx.data::<AppState>().unwrap().clone();
+        let kind = cause_kind.unwrap_or_else(|| "api".to_string());
+        let cause = RunCause { kind, trigger_id, trigger_type: None, upstream_edge_id: None };
+        tokio::task::spawn_blocking(move || manual::run_edge(&state, &edge_id, &cause, None))
             .await
             .map_err(|e| async_graphql::Error::new(format!("migration task failed: {e}")))?
             .map_err(async_graphql::Error::new)

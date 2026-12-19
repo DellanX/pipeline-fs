@@ -3,12 +3,17 @@ mutation RunMigration($edgeId: String!) {
     edgeId
     source
     destination
+    causeKind
+    triggerId
+    mode
+    strategy
     copiedFiles
     copiedDirs
     tombstonesCopied
     tombstonesRemoved
     sourceEntriesRemoved
     skippedChanged
+    skippedCondition
     errors
   }
 }

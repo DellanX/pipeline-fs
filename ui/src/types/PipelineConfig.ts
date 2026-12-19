@@ -15,7 +15,8 @@ export type MigrationConfig = PipelineConfig['edges'][number];
 export type PolicyConfig = PipelineConfig['anchorPolicy'];
 export type TriggerConfig = PolicyConfig['triggers'][number];
 export type ConditionConfig = PolicyConfig['conditions'][number];
-export type ActionConfig = MigrationConfig['actions'][number];
+export type ActionConfig = MigrationConfig['preActions'][number];
+export type TransferConfig = MigrationConfig['transfer'];
 
 /** Shape accepted by the `updateConfig` mutation. */
 export type { PipelineConfigInput } from '@/graphql/generated/graphql';
