@@ -1,6 +1,6 @@
 use async_graphql::{Context, Object};
 
-use crate::{config::{migration::MigrationConfig, mount::MountConfig, pipeline::PipelineConfig, policy::PolicyConfig, server::ServerConfig, stage::{StageConfig, StageData}}, store::AppState};
+use crate::{config::{migration::MigrationConfig, mount::MountConfig, pipeline::PipelineConfig, policy::PolicyConfig, server::ServerConfig, stage::{StageConfig, StageData}}, migration::{run_manual_migration, MigrationRunResult}, store::AppState};
 
 pub struct MutationRoot;
 
@@ -138,5 +138,20 @@ impl MutationRoot {
             .mutate_config_optimistic(|cfg| {
                 cfg.delete_migration(input)
             })
+    }
+
+    /// Manually execute a migration for an edge, bypassing triggers/rules.
+    /// `edge_id` may be a configured edge id or "root->anchor" for the fixed ingress edge.
+    async fn run_migration(
+        &self,
+        ctx: &Context<'_>,
+        edge_id: String,
+    ) -> async_graphql::Result<MigrationRunResult> {
+        let state = ctx.data::<AppState>().unwrap().clone();
+        // run blocking fs work off the async executor
+        tokio::task::spawn_blocking(move || run_manual_migration(&state, &edge_id))
+            .await
+            .map_err(|e| async_graphql::Error::new(format!("migration task failed: {e}")))?
+            .map_err(async_graphql::Error::new)
     }
 }

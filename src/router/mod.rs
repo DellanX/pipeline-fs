@@ -46,7 +46,7 @@ pub async fn serve_routes(state: &AppState){
         .fallback_service(ui::register_ui_routes())
         .layer(cors);
     
-    let port = state.config.read().unwrap().server.port.unwrap_or(8080);
+    let port = state.config.read().unwrap().server.port.unwrap_or(8081);
     let listener = tokio::net::TcpListener::bind(&format!("0.0.0.0:{}", port))
         .await
         .unwrap();

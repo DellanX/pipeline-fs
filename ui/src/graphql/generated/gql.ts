@@ -17,6 +17,7 @@ type Documents = {
     "mutation CreateMigration($input: MigrationConfigInput!) {\n  createMigration(input: $input) {\n    id\n    source\n    destination\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n    actions {\n      actionType\n      parameters\n    }\n  }\n}": typeof types.CreateMigrationDocument,
     "mutation CreateStage($input: StageData!) {\n  createStage(input: $input) {\n    id\n    mode\n    name\n    path\n    tags\n  }\n}": typeof types.CreateStageDocument,
     "mutation DeleteMigration($input: String!) {\n  deleteMigration(input: $input) {\n    id\n    source\n    destination\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n    actions {\n      actionType\n      parameters\n    }\n  }\n}": typeof types.DeleteMigrationDocument,
+    "mutation RunMigration($edgeId: String!) {\n  runMigration(edgeId: $edgeId) {\n    edgeId\n    source\n    destination\n    copiedFiles\n    copiedDirs\n    tombstonesCopied\n    tombstonesRemoved\n    sourceEntriesRemoved\n    skippedChanged\n    errors\n  }\n}": typeof types.RunMigrationDocument,
     "mutation DeleteStage($input: String!) {\n  deleteStage(input: $input) {\n    id\n    mode\n    name\n    path\n    tags\n  }\n}": typeof types.DeleteStageDocument,
     "mutation UpdateAnchorPolicy($input: PolicyConfigInput!) {\n  updateAnchorPolicy(input: $input) {\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n  }\n}": typeof types.UpdateAnchorPolicyDocument,
     "mutation UpdateAnchor($input: MountConfigInput!) {\n  updateAnchor(input: $input) {\n    name\n    path\n    tags\n  }\n}": typeof types.UpdateAnchorDocument,
@@ -43,6 +44,7 @@ const documents: Documents = {
     "mutation CreateMigration($input: MigrationConfigInput!) {\n  createMigration(input: $input) {\n    id\n    source\n    destination\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n    actions {\n      actionType\n      parameters\n    }\n  }\n}": types.CreateMigrationDocument,
     "mutation CreateStage($input: StageData!) {\n  createStage(input: $input) {\n    id\n    mode\n    name\n    path\n    tags\n  }\n}": types.CreateStageDocument,
     "mutation DeleteMigration($input: String!) {\n  deleteMigration(input: $input) {\n    id\n    source\n    destination\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n    actions {\n      actionType\n      parameters\n    }\n  }\n}": types.DeleteMigrationDocument,
+    "mutation RunMigration($edgeId: String!) {\n  runMigration(edgeId: $edgeId) {\n    edgeId\n    source\n    destination\n    copiedFiles\n    copiedDirs\n    tombstonesCopied\n    tombstonesRemoved\n    sourceEntriesRemoved\n    skippedChanged\n    errors\n  }\n}": types.RunMigrationDocument,
     "mutation DeleteStage($input: String!) {\n  deleteStage(input: $input) {\n    id\n    mode\n    name\n    path\n    tags\n  }\n}": types.DeleteStageDocument,
     "mutation UpdateAnchorPolicy($input: PolicyConfigInput!) {\n  updateAnchorPolicy(input: $input) {\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n  }\n}": types.UpdateAnchorPolicyDocument,
     "mutation UpdateAnchor($input: MountConfigInput!) {\n  updateAnchor(input: $input) {\n    name\n    path\n    tags\n  }\n}": types.UpdateAnchorDocument,
@@ -92,6 +94,11 @@ export function graphql(source: "mutation CreateStage($input: StageData!) {\n  c
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "mutation DeleteMigration($input: String!) {\n  deleteMigration(input: $input) {\n    id\n    source\n    destination\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n    actions {\n      actionType\n      parameters\n    }\n  }\n}"): (typeof documents)["mutation DeleteMigration($input: String!) {\n  deleteMigration(input: $input) {\n    id\n    source\n    destination\n    triggers {\n      triggerType\n      parameters\n    }\n    conditions {\n      conditionType\n      parameters\n    }\n    actions {\n      actionType\n      parameters\n    }\n  }\n}"];
+
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "mutation RunMigration($edgeId: String!) {\n  runMigration(edgeId: $edgeId) {\n    edgeId\n    source\n    destination\n    copiedFiles\n    copiedDirs\n    tombstonesCopied\n    tombstonesRemoved\n    sourceEntriesRemoved\n    skippedChanged\n    errors\n  }\n}"): (typeof documents)["mutation RunMigration($edgeId: String!) {\n  runMigration(edgeId: $edgeId) {\n    edgeId\n    source\n    destination\n    copiedFiles\n    copiedDirs\n    tombstonesCopied\n    tombstonesRemoved\n    sourceEntriesRemoved\n    skippedChanged\n    errors\n  }\n}"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

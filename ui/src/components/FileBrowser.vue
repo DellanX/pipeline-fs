@@ -140,7 +140,15 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 bg-white dark:divide-gray-800 dark:bg-gray-900">
-            <tr v-if="currentPrefix" class="hover:bg-gray-50 dark:hover:bg-gray-800/60">
+            <tr
+              v-if="currentPrefix"
+              class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+              :class="dropTarget === '__parent__' ? 'bg-indigo-50 dark:bg-indigo-950/30' : ''"
+              @dragenter.prevent="onRowDragEnter('__parent__', $event)"
+              @dragover.prevent="onRowDragEnter('__parent__', $event)"
+              @dragleave="onRowDragLeave"
+              @drop.prevent="onDropToParent($event)"
+            >
               <td class="px-4 py-2" colspan="4">
                 <button
                   type="button"
@@ -157,6 +165,17 @@
               v-for="entry in entries"
               :key="entry.kind + ':' + entry.key"
               class="hover:bg-gray-50 dark:hover:bg-gray-800/60"
+              :class="[
+                dropTarget === entry.key ? 'bg-indigo-50 dark:bg-indigo-950/30' : '',
+                draggingKey === entry.key ? 'opacity-50' : '',
+              ]"
+              :draggable="!isReadOnly"
+              @dragstart="onDragStart(entry, $event)"
+              @dragend="onDragEnd"
+              @dragenter.prevent="onRowDragEnter(entry.key, $event, entry)"
+              @dragover.prevent="onRowDragEnter(entry.key, $event, entry)"
+              @dragleave="onRowDragLeave"
+              @drop.prevent="onDropOnEntry(entry, $event)"
             >
               <td class="px-4 py-2">
                 <button
@@ -167,10 +186,12 @@
                 >
                   <span aria-hidden="true">📁</span>
                   <span class="break-all">{{ entry.name }}</span>
+                  <span v-if="!isReadOnly" class="ml-1 text-[10px] text-gray-400 dark:text-gray-500" title="Drag to move; drop items into this folder">(drop here)</span>
                 </button>
                 <div v-else class="flex items-center gap-2 text-gray-800 dark:text-gray-100">
                   <span aria-hidden="true">📄</span>
                   <span class="break-all">{{ entry.name }}</span>
+                  <span v-if="!isReadOnly" class="ml-1 text-[10px] text-gray-400 dark:text-gray-500" title="Drag to move">drag</span>
                 </div>
               </td>
               <td class="px-4 py-2 text-gray-600 dark:text-gray-400">
@@ -203,6 +224,16 @@
                     Download
                   </button>
                   <button
+                    v-if="entry.kind === 'directory'"
+                    type="button"
+                    class="rounded-md border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                    :disabled="downloadingKey === entry.key"
+                    :title="downloadingKey === entry.key ? 'Zipping folder…' : 'Download folder as zip'"
+                    @click="downloadFolder(entry)"
+                  >
+                    {{ downloadingKey === entry.key ? 'Zipping…' : 'Zip' }}
+                  </button>
+                  <button
                     v-if="!isReadOnly"
                     type="button"
                     class="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
@@ -230,7 +261,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import { createFileS3, createFolderS3, deleteS3, downloadS3Url, formatBytes, listS3, uploadS3, type S3Entry } from '../composables/useS3';
+import { createFileS3, createFolderS3, deleteS3, downloadS3Url, formatBytes, getS3Object, listS3, putS3Object, uploadS3, type S3Entry } from '../composables/useS3';
+import { makeZip } from '../composables/zip';
 
 const props = withDefaults(defineProps<{
   bucket: string;
@@ -258,7 +290,11 @@ const actionSuccess = ref<string | null>(null);
 const uploading = ref(false);
 const uploadProgress = ref({ done: 0, total: 0 });
 const deletingKey = ref<string | null>(null);
+const downloadingKey = ref<string | null>(null);
 const dragOver = ref(false);
+const dropTarget = ref<string | null>(null);
+const draggingKey = ref<string | null>(null);
+const draggingKind = ref<'file' | 'directory' | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 const currentPrefix = computed(() => (props.path || '').replace(/^\/+|\/+$/g, ''));
@@ -342,7 +378,57 @@ async function downloadFile(entry: S3Entry) {
   }
 }
 
-async function uploadFiles(files: FileList | File[]) {
+async function downloadFolder(entry: S3Entry) {
+  if (entry.kind !== 'directory') return;
+  actionError.value = null;
+  actionSuccess.value = null;
+  downloadingKey.value = entry.key;
+  try {
+    // Recursive list (no delimiter) to get all files under this prefix.
+    const items = await listS3(entry.key, props.bucket, { recursive: true });
+    const files = items.filter((i) => i.kind === 'file');
+    if (!files.length) {
+      // Include an empty folder marker so the zip isn't empty.
+      const zip = makeZip([{ name: `${entry.name}/`, data: new Uint8Array(), lastModified: new Date() }]);
+      triggerDownload(zip, `${entry.name}.zip`);
+      return;
+    }
+
+    const zipEntries = [] as { name: string; data: Uint8Array; lastModified?: Date }[];
+    const base = entry.key.replace(/\/+$/, '');
+    for (const f of files) {
+      const blob = await getS3Object(f.key, props.bucket);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      // Keep folder structure relative to the selected folder name.
+      const rel = f.key.startsWith(base + '/') ? f.key.slice(base.length + 1) : f.name;
+      zipEntries.push({
+        name: `${entry.name}/${rel}`,
+        data: buf,
+        lastModified: f.lastModified ? new Date(f.lastModified) : undefined,
+      });
+    }
+
+    const zip = makeZip(zipEntries);
+    triggerDownload(zip, `${entry.name}.zip`);
+  } catch (e: any) {
+    actionError.value = e?.message ?? String(e);
+  } finally {
+    downloadingKey.value = null;
+  }
+}
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function uploadFiles(files: FileList | File[], destPrefix: string = currentPrefix.value) {
   if (isReadOnly.value) return;
   const list = Array.from(files);
   if (!list.length) return;
@@ -353,7 +439,7 @@ async function uploadFiles(files: FileList | File[]) {
   const failures: string[] = [];
   for (const file of list) {
     try {
-      await uploadS3(file, currentPrefix.value, props.bucket);
+      await uploadS3(file, destPrefix, props.bucket);
       uploadProgress.value.done += 1;
     } catch (e: any) {
       failures.push(`${file.name}: ${e?.message ?? String(e)}`);
@@ -384,9 +470,136 @@ function onDragLeave(event: DragEvent) {
   dragOver.value = false;
 }
 
+function hasInternalDrag(event: DragEvent): boolean {
+  const types = Array.from(event.dataTransfer?.types || []);
+  return types.includes('application/x-pipelinefs-entry');
+}
+
+function onRowDragEnter(key: string, event: DragEvent, entry?: S3Entry) {
+  if (isReadOnly.value) return;
+  if (!hasInternalDrag(event)) return;
+  if (entry && entry.kind !== 'directory') return;
+  if (draggingKey.value && key === draggingKey.value) return;
+  dropTarget.value = key;
+}
+
+function onRowDragLeave(event: DragEvent) {
+  const target = event.currentTarget as HTMLElement | null;
+  const related = event.relatedTarget as Node | null;
+  if (target && related && target.contains(related)) return;
+  dropTarget.value = null;
+}
+
+function onDragStart(entry: S3Entry, event: DragEvent) {
+  if (isReadOnly.value) return;
+  draggingKey.value = entry.key;
+  draggingKind.value = entry.kind;
+  event.dataTransfer?.setData('application/x-pipelinefs-entry', JSON.stringify({ key: entry.key, name: entry.name, kind: entry.kind }));
+  event.dataTransfer?.setData('text/plain', entry.key);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+}
+
+function onDragEnd() {
+  draggingKey.value = null;
+  draggingKind.value = null;
+  dropTarget.value = null;
+}
+
+async function moveEntry(sourceKey: string, sourceKind: 'file' | 'directory', destDirPrefix: string) {
+  const cleanDest = destDirPrefix.replace(/^[/]+|[/]+$/g, '');
+  const baseName = sourceKey.split('/').filter(Boolean).pop() || sourceKey;
+  const destPrefix = cleanDest ? `${cleanDest}/` : '';
+  const destKey = `${destPrefix}${baseName}`;
+
+  // No-op / invalid moves
+  const sourceNorm = sourceKey.replace(/^[/]+|[/]+$/g, '');
+  const destNorm = destKey.replace(/^[/]+|[/]+$/g, '');
+  if (sourceNorm === destNorm) return;
+  if (sourceKind === 'directory' && (destNorm === sourceNorm || destNorm.startsWith(sourceNorm + '/'))) {
+    throw new Error('Cannot move a folder into itself.');
+  }
+  // If dropping into same parent, no-op.
+  const sourceParent = sourceNorm.includes('/') ? sourceNorm.slice(0, sourceNorm.lastIndexOf('/')) : '';
+  if (sourceParent === cleanDest) return;
+
+  if (sourceKind === 'file') {
+    const blob = await getS3Object(sourceNorm, props.bucket);
+    await putS3Object(destNorm, blob, props.bucket);
+    await deleteS3(sourceNorm, props.bucket);
+    return;
+  }
+
+  // Directory move: copy all files recursively then delete source folder.
+  const items = await listS3(sourceNorm, props.bucket, { recursive: true });
+  const files = items.filter((i) => i.kind === 'file');
+
+  // Ensure destination folder exists (nice for empty folders).
+  await createFolderS3(baseName, cleanDest, props.bucket);
+
+  for (const f of files) {
+    const rel = f.key.startsWith(sourceNorm + '/') ? f.key.slice(sourceNorm.length + 1) : f.name;
+    const blob = await getS3Object(f.key, props.bucket);
+    await putS3Object(`${destNorm}/${rel}`, blob, props.bucket);
+  }
+
+  // Delete original folder (backend handles aggregated tombstone semantics).
+  await deleteS3(sourceNorm, props.bucket);
+}
+
+async function handleInternalDrop(destDirPrefix: string, event: DragEvent) {
+  if (isReadOnly.value) return;
+  const raw = event.dataTransfer?.getData('application/x-pipelinefs-entry');
+  if (!raw) return;
+  let payload: { key: string; name: string; kind: 'file' | 'directory' } | null = null;
+  try { payload = JSON.parse(raw); } catch { payload = null; }
+  if (!payload?.key || !payload?.kind) return;
+
+  actionError.value = null;
+  actionSuccess.value = null;
+  try {
+    await moveEntry(payload.key, payload.kind, destDirPrefix);
+    actionSuccess.value = `Moved "${payload.name}"${destDirPrefix ? ` to /${destDirPrefix}` : ` to /${rootLabel}`}.`;
+    await refresh();
+  } catch (e: any) {
+    actionError.value = e?.message ?? String(e);
+  } finally {
+    onDragEnd();
+  }
+}
+
+async function onDropOnEntry(entry: S3Entry, event: DragEvent) {
+  if (isReadOnly.value) return;
+  dropTarget.value = null;
+  if (hasInternalDrag(event)) {
+    if (entry.kind !== 'directory') return;
+    await handleInternalDrop(entry.key, event);
+    return;
+  }
+  // External file drop onto a folder uploads into that folder.
+  if (entry.kind === 'directory') {
+    const files = event.dataTransfer?.files;
+    if (files && files.length) {
+      await uploadFiles(files, entry.key);
+    }
+  }
+}
+
+async function onDropToParent(event: DragEvent) {
+  if (isReadOnly.value) return;
+  dropTarget.value = null;
+  if (!hasInternalDrag(event)) return;
+  const parts = currentPrefix.value.split('/').filter(Boolean);
+  parts.pop();
+  await handleInternalDrop(parts.join('/'), event);
+}
+
 function onDrop(event: DragEvent) {
   if (isReadOnly.value) return;
   dragOver.value = false;
+  if (hasInternalDrag(event)) {
+    // Dropping on background moves to current folder (no-op) unless coming from elsewhere; ignore.
+    return;
+  }
   const files = event.dataTransfer?.files;
   if (files && files.length) {
     void uploadFiles(files);

@@ -1,0 +1,14 @@
+mutation RunMigration($edgeId: String!) {
+  runMigration(edgeId: $edgeId) {
+    edgeId
+    source
+    destination
+    copiedFiles
+    copiedDirs
+    tombstonesCopied
+    tombstonesRemoved
+    sourceEntriesRemoved
+    skippedChanged
+    errors
+  }
+}

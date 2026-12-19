@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::{Path, PathBuf}, time::UNIX_EPOCH};
+use std::{collections::HashSet, path::PathBuf, time::UNIX_EPOCH};
 
 use crate::{payloads::FileDescription, store::AppState};
 
@@ -64,7 +64,7 @@ pub fn directory_resolved(
     subpath: &str,
 ) -> Vec<FileDescription> {
     let entries = directory_stack(state, subpath);
-    let subpath_buf = PathBuf::from(subpath);
+    let subpath_buf = PathBuf::from(normalize_subpath(subpath));
 
     //
     // Resolve the requested object itself.
@@ -85,6 +85,11 @@ pub fn directory_resolved(
         _ => {}
     }
 
+    // If the directory itself is tombstoned in any higher/visible stage, hide it.
+    if !subpath_buf.as_os_str().is_empty() && is_tombstoned_anywhere(state, &subpath_buf.to_string_lossy()) {
+        return Vec::new();
+    }
+
     //
     // Resolve children.
     //
@@ -94,6 +99,11 @@ pub fn directory_resolved(
         .into_iter()
         .filter(|entry| {
             entry.subpath != subpath_buf
+        })
+        .filter(|entry| {
+            // Hide entries that have a tombstone anywhere in the stack (including parent-dir tombstones).
+            let key = entry.subpath.to_string_lossy();
+            !is_tombstoned_anywhere(state, &key)
         })
         .filter(|entry| {
             seen.insert(entry.subpath.clone())
@@ -142,6 +152,13 @@ pub fn directory_stack(
                 let logical_subpath = PathBuf::from(subpath)
                     .join(child.file_name());
 
+                // Skip children hidden by a tombstone file in this same stage
+                // (including parent-directory tombstones).
+                let child_key = logical_subpath.to_string_lossy().to_string();
+                if is_tombstoned_in_root(&root, &child_key) {
+                    continue;
+                }
+
                 entries.extend(
                     file_description(
                         &root,
@@ -154,6 +171,36 @@ pub fn directory_stack(
     }
 
     entries
+}
+
+fn is_tombstoned_in_root(root: &PathBuf, subpath: &str) -> bool {
+    let clean = normalize_subpath(subpath);
+    if clean.is_empty() {
+        return false;
+    }
+    let mut cur = PathBuf::from(&clean);
+    loop {
+        let t = get_tombstone_path(root, &cur.to_string_lossy());
+        if t.is_file() {
+            return true;
+        }
+        if !cur.pop() { break; }
+    }
+    false
+}
+
+fn is_tombstoned_anywhere(state: &AppState, subpath: &str) -> bool {
+    let clean = normalize_subpath(subpath);
+    if clean.is_empty() {
+        return false;
+    }
+    let config = state.config.read().unwrap();
+    for root in config.get_paths() {
+        if is_tombstoned_in_root(&root, &clean) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn get_stack(
@@ -236,18 +283,27 @@ pub fn exists(state: &AppState, subpath: &str) -> bool {
 
 pub fn resolve_file(state: &AppState, subpath: &str) -> Option<PathBuf> {
     let config = state.config.read().unwrap();
+    let clean = normalize_subpath(subpath);
 
     for root in config.get_paths() {
-        let tombstone = root
-            .join(".pipelinefs")
-            .join("tombstones")
-            .join(subpath);
-
-        if tombstone.is_file() {
+        // A tombstone file at the exact path OR at any parent directory hides this path.
+        let mut blocked = false;
+        let mut cur = PathBuf::from(&clean);
+        loop {
+            let t = get_tombstone_path(&root, &cur.to_string_lossy());
+            if t.is_file() {
+                blocked = true;
+                break;
+            }
+            if !cur.pop() { break; }
+        }
+        // Also check the empty/root marker only if explicitly present as file (handled above for non-empty).
+        if blocked {
             return None;
         }
 
-        if root.join(subpath).exists() {
+        let candidate = if clean.is_empty() { root.clone() } else { root.join(&clean) };
+        if candidate.exists() {
             return Some(root.clone());
         }
     }

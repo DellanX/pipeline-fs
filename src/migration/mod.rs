@@ -1,9 +1,5 @@
-pub struct MigrationManager {
-    // Manages copy-and-remove demotion tasks
-}
+pub mod lock;
+pub mod manual;
 
-impl MigrationManager {
-    pub fn new() -> Self {
-        Self {}
-    }
-}
+pub use lock::{MigrationLockManager};
+pub use manual::{run_manual_migration, MigrationRunResult};

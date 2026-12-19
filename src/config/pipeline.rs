@@ -112,7 +112,7 @@ impl PipelineConfig {
     ///
     /// Edges may refer to nodes by id, name, or path. Core stages also accept
     /// their conventional names (`root`, `anchor`, `stage_0`).
-    fn resolve_stage_key(&self, key: &str) -> Option<String> {
+    pub fn resolve_stage_key(&self, key: &str) -> Option<String> {
         let key = key.trim();
 
         if key.is_empty() {
@@ -143,7 +143,7 @@ impl PipelineConfig {
             .map(|node| node.id.clone())
     }
 
-    fn mount_for_key(&self, key: &str) -> Option<MountConfig> {
+    pub fn mount_for_key(&self, key: &str) -> Option<MountConfig> {
         match key {
             "root" => Some(self.root.clone()),
             "anchor" => Some(self.anchor.clone()),

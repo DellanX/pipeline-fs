@@ -1,4 +1,4 @@
-use std::{os::unix::fs::MetadataExt, path::PathBuf, time::UNIX_EPOCH};
+use std::path::PathBuf;
 
 use s3s::{
     S3, S3ErrorCode::{NoSuchBucket, NoSuchKey}, S3Request, S3Response, S3Result, dto::{
@@ -377,7 +377,7 @@ impl S3 for PipelineFsS3 {
 
         tokio::fs::write(&path, &data).await.map_err(|_| s3s::S3ErrorCode::InternalError)?;
 
-        // Clear tombstone so the object is visible in default (aggregated) view.
+        // Clear tombstone for this exact key so the new object is visible.
         let tombstone_path = files::get_tombstone_path(&root, &key);
         if tombstone_path.is_file() || tombstone_path.is_symlink() {
             let _ = tokio::fs::remove_file(&tombstone_path).await;
@@ -386,16 +386,57 @@ impl S3 for PipelineFsS3 {
             let _ = tokio::fs::remove_dir_all(&tombstone_path).await;
         }
 
-        // Also clear parent directory tombstones that would hide this path.
-        let mut parent = std::path::PathBuf::from(&key);
-        while let Some(p) = parent.parent() {
-            let ps = p.to_string_lossy().to_string();
-            if ps.is_empty() { break; }
-            let pt = files::get_tombstone_path(&root, &ps);
-            if pt.is_file() || pt.is_symlink() {
-                let _ = tokio::fs::remove_file(&pt).await;
+        // Also clear parent directory tombstone files that would hide this path.
+        // A folder delete creates a tombstone FILE at the folder key; removing it would
+        // resurrect all lower-stage siblings. So when clearing a parent folder tombstone,
+        // preserve sibling deletions by tombstoning other lower-stage entries under it.
+        {
+            let key_norm = key.clone();
+            let mut parent = PathBuf::from(&key_norm);
+            while let Some(p) = parent.parent() {
+                let ps = p.to_string_lossy().to_string();
+                if ps.is_empty() { break; }
+                let pt = files::get_tombstone_path(&root, &ps);
+                if pt.is_file() || pt.is_symlink() {
+                    // Materialize tombstones for lower-stage siblings that would be unhidden.
+                    let lower_roots: Vec<PathBuf> = {
+                        let config = self.state.config.read().unwrap();
+                        config.get_paths().into_iter().skip(1).collect()
+                    };
+                    for lr in lower_roots {
+                        let base = lr.join(&ps);
+                        if !base.exists() { continue; }
+                        let mut stack: Vec<PathBuf> = vec![base];
+                        while let Some(cur) = stack.pop() {
+                            let meta = match std::fs::symlink_metadata(&cur) { Ok(m) => m, Err(_) => continue };
+                            if meta.is_dir() {
+                                if let Ok(rd) = std::fs::read_dir(&cur) {
+                                    for child in rd.flatten() { stack.push(child.path()); }
+                                }
+                                continue;
+                            }
+                            if !meta.is_file() { continue; }
+                            let rel = match cur.strip_prefix(&lr) {
+                                Ok(r) => r.to_string_lossy().replace('\\', "/"),
+                                Err(_) => continue,
+                            };
+                            let rel_norm = rel.trim_matches('/').to_string();
+                            if rel_norm.is_empty() { continue; }
+                            // Skip the key being created and its ancestors/descendants on that path.
+                            if key_norm == rel_norm || key_norm.starts_with(&(rel_norm.clone() + "/")) || rel_norm.starts_with(&(key_norm.clone() + "/")) {
+                                continue;
+                            }
+                            let child_tomb = files::get_tombstone_path(&root, &rel_norm);
+                            if !child_tomb.exists() {
+                                if let Some(tp) = child_tomb.parent() { let _ = std::fs::create_dir_all(tp); }
+                                let _ = std::fs::write(&child_tomb, b"tombstone");
+                            }
+                        }
+                    }
+                    let _ = tokio::fs::remove_file(&pt);
+                }
+                parent = p.to_path_buf();
             }
-            parent = p.to_path_buf();
         }
 
         Ok(S3Response::new(PutObjectOutput::default()))

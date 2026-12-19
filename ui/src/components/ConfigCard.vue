@@ -144,20 +144,44 @@
               <p class="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600 dark:text-indigo-400">Pipeline flow</p>
               <h3 class="mt-1 text-lg font-semibold">Nodes & migrations</h3>
               <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Core mounts are always present. Nodes and edges below reflect the configured pipeline.
+                Reconfigure the root→anchor ingress policy, add/insert/remove nodes, and manage migration edges.
               </p>
             </div>
-            <div class="flex flex-wrap gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="rounded-full border border-indigo-200 bg-white px-3 py-1 font-semibold text-indigo-700 dark:border-indigo-900 dark:bg-gray-900 dark:text-indigo-300">
                 {{ config.nodes.length }} {{ config.nodes.length === 1 ? 'node' : 'nodes' }}
               </span>
               <span class="rounded-full border border-indigo-200 bg-white px-3 py-1 font-semibold text-indigo-700 dark:border-indigo-900 dark:bg-gray-900 dark:text-indigo-300">
                 {{ config.edges.length }} {{ config.edges.length === 1 ? 'edge' : 'edges' }}
               </span>
+              <button
+                type="button"
+                class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600 dark:focus-visible:outline-indigo-400"
+                :disabled="store.mutating || saving"
+                @click="addNodeAtEnd"
+              >
+                + Add node at end
+              </button>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
+          <p
+            v-if="mutationError"
+            class="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+            role="alert"
+          >
+            {{ formatError(mutationError) }}
+          </p>
+          <p
+            v-if="migrationMessage"
+            class="mb-4 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+            role="status"
+          >
+            {{ migrationMessage }}
+          </p>
+
+          <div class="space-y-3">
+            <!-- Root -->
             <article class="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm dark:border-emerald-900 dark:bg-gray-900">
               <div class="flex items-start gap-3">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">R</span>
@@ -171,15 +195,46 @@
               </div>
             </article>
 
-            <div class="hidden justify-center lg:flex" aria-hidden="true">
-              <div class="flex items-center gap-2 text-indigo-400 dark:text-indigo-500">
-                <span class="h-px w-8 bg-current"></span>
-                <span class="text-lg">→</span>
-                <span class="h-px w-8 bg-current"></span>
+            <!-- Fixed root -> anchor edge (anchor policy) -->
+            <div class="rounded-xl border border-dashed border-indigo-300 bg-white/80 p-3 dark:border-indigo-800 dark:bg-gray-900/70">
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex min-w-0 items-center gap-3">
+                  <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-5-5 5 5 5-5" /></svg>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Fixed ingress edge (root → anchor)</p>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      {{ config.anchorPolicy.triggers.length }} triggers · {{ config.anchorPolicy.conditions.length }} conditions
+                    </p>
+                    <p class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
+                      Triggers: {{ summarizePolicyItems(config.anchorPolicy.triggers, 'triggerType') }} · Conditions: {{ summarizePolicyItems(config.anchorPolicy.conditions, 'conditionType') }}
+                    </p>
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:focus-visible:outline-emerald-400"
+                    :disabled="store.mutating || saving"
+                    @click="runEdgeMigration('root->anchor', 'Root', config.anchor.name || 'Anchor')"
+                    :title="'Copy contents from Root to Anchor, then empty Root (skips files changed during copy)'"
+                  >
+                    Run now
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-gray-700 dark:text-gray-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300 dark:focus-visible:outline-indigo-400"
+                    :disabled="store.mutating || saving"
+                    @click="showAnchorPolicyEditor = true"
+                  >
+                    Reconfigure
+                  </button>
+                </div>
               </div>
             </div>
-            <div class="flex justify-center text-indigo-400 dark:text-indigo-500 lg:hidden" aria-hidden="true">↓</div>
 
+            <!-- Anchor -->
             <article class="rounded-xl border border-sky-200 bg-white p-4 shadow-sm dark:border-sky-900 dark:bg-gray-900">
               <div class="flex items-start gap-3">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">A</span>
@@ -192,183 +247,135 @@
                 </div>
               </div>
             </article>
-          </div>
 
-          <div class="mt-4 rounded-xl border border-gray-200 bg-white/80 p-4 dark:border-gray-800 dark:bg-gray-900/70">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Anchor policy</h4>
-              <span class="text-xs text-gray-500 dark:text-gray-400">
-                {{ config.anchorPolicy.triggers.length }} triggers · {{ config.anchorPolicy.conditions.length }} conditions
-              </span>
-            </div>
-            <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div>
-                <p class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Triggers</p>
-                <ul v-if="config.anchorPolicy.triggers.length" class="space-y-2">
-                  <li
-                    v-for="(trigger, index) in config.anchorPolicy.triggers"
-                    :key="`trigger-${index}`"
-                    class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-950"
-                  >
-                    <p class="font-mono text-xs text-gray-800 dark:text-gray-200">{{ trigger.triggerType || 'unspecified' }}</p>
-                    <p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ formatParams(trigger.parameters) }}</p>
-                  </li>
-                </ul>
-                <p v-else class="text-sm text-gray-500 dark:text-gray-400">No triggers configured.</p>
-              </div>
-              <div>
-                <p class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Conditions</p>
-                <ul v-if="config.anchorPolicy.conditions.length" class="space-y-2">
-                  <li
-                    v-for="(condition, index) in config.anchorPolicy.conditions"
-                    :key="`condition-${index}`"
-                    class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-950"
-                  >
-                    <p class="font-mono text-xs text-gray-800 dark:text-gray-200">{{ condition.conditionType || 'unspecified' }}</p>
-                    <p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ formatParams(condition.parameters) }}</p>
-                  </li>
-                </ul>
-                <p v-else class="text-sm text-gray-500 dark:text-gray-400">No conditions configured.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="mt-6">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="text-lg font-semibold">Nodes</h3>
-              <span class="text-sm text-gray-500 dark:text-gray-400">Additional configured mounts</span>
-            </div>
-            <button
-              type="button"
-              class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600 dark:focus-visible:outline-indigo-400"
-              :disabled="store.mutating"
-              @click="showNodeEditor = true"
-            >
-              + Add node
-            </button>
-          </div>
-
-          <div v-if="!config.nodes.length" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-950/30 dark:text-gray-400">
-            No additional nodes configured.
-          </div>
-
-          <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <article
-              v-for="node in config.nodes"
-              :key="node.id"
-              class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900"
-            >
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <h4 class="font-semibold text-gray-900 dark:text-gray-100">{{ node.name || node.id }}</h4>
-                    <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                      {{ node.mode || 'node' }}
+            <!-- Chain after anchor -->
+            <template v-for="(segment, idx) in chainSegments" :key="segment.node.id">
+              <div class="rounded-xl border border-dashed border-gray-300 bg-white/80 p-3 dark:border-gray-700 dark:bg-gray-900/70">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-5-5 5 5 5-5" /></svg>
                     </span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">
+                        {{ segment.edge ? 'Migration edge' : 'Missing edge' }}
+                      </p>
+                      <p class="truncate text-sm text-gray-600 dark:text-gray-300">
+                        {{ segment.sourceLabel }} <span class="px-1 text-gray-400" aria-hidden="true">→</span> {{ segment.node.name || segment.node.id }}
+                      </p>
+                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <template v-if="segment.edge">
+                          {{ segment.edge.triggers.length }} triggers · {{ segment.edge.conditions.length }} conditions · {{ segment.edge.actions.length }} actions
+                        </template>
+                        <template v-else>
+                          No edge found for this link. You can create one by reconfiguring.
+                        </template>
+                      </p>
+                    </div>
                   </div>
-                  <p class="mt-1 font-mono text-xs text-gray-400 dark:text-gray-500">{{ node.id }}</p>
-                </div>
-              </div>
-
-              <p class="mt-3 break-all rounded-lg bg-gray-50 px-3 py-2 font-mono text-xs text-gray-600 dark:bg-gray-950 dark:text-gray-300">
-                {{ node.path }}
-              </p>
-
-              <div class="mt-3 flex flex-wrap gap-1.5">
-                <span
-                  v-for="tag in node.tags"
-                  :key="`${node.id}-${tag}`"
-                  class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                >
-                  {{ tag }}
-                </span>
-                <span v-if="!node.tags.length" class="text-xs text-gray-400 dark:text-gray-500">No tags</span>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section class="mt-6">
-          <div class="mb-3 flex items-center justify-between gap-3">
-            <h3 class="text-lg font-semibold">Migrations / edges</h3>
-            <span class="text-sm text-gray-500 dark:text-gray-400">Configured policy edges</span>
-          </div>
-
-          <div v-if="!config.edges.length" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-950/30 dark:text-gray-400">
-            No migration edges configured.
-          </div>
-
-          <div v-else class="space-y-4">
-            <article
-              v-for="edge in config.edges"
-              :key="edge.id"
-              class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900"
-            >
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <h4 class="font-semibold text-gray-900 dark:text-gray-100">{{ edge.id }}</h4>
-                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                      {{ edge.source }}
-                    </span>
-                    <span class="text-gray-400" aria-hidden="true">→</span>
-                    <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                      {{ edge.destination || 'no destination' }}
-                    </span>
+                  <div class="flex shrink-0 flex-wrap items-center gap-2">
+                    <button
+                      v-if="segment.edge"
+                      type="button"
+                      class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:focus-visible:outline-emerald-400"
+                      :disabled="store.mutating || saving"
+                      @click="runEdgeMigration(segment.edge.id, segment.sourceLabel, segment.node.name || segment.node.id)"
+                      :title="`Copy contents from ${segment.sourceLabel} to ${segment.node.name || segment.node.id}, verify, then empty source`"
+                    >
+                      Run now
+                    </button>
+                    <button
+                      v-if="segment.edge"
+                      type="button"
+                      class="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300 dark:focus-visible:outline-indigo-400"
+                      :disabled="store.mutating || saving"
+                      @click="editingEdge = segment.edge"
+                    >
+                      Reconfigure
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      class="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:opacity-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950 dark:focus-visible:outline-amber-400"
+                      :disabled="store.mutating || saving"
+                      @click="createEdgeForSegment(segment)"
+                    >
+                      Create edge
+                    </button>
+                    <button
+                      type="button"
+                      class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600 dark:focus-visible:outline-indigo-400"
+                      :disabled="store.mutating || saving"
+                      @click="insertNodeBefore(segment.node.id)"
+                    >
+                      + Insert node
+                    </button>
                   </div>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ edge.triggers.length }} triggers · {{ edge.conditions.length }} conditions · {{ edge.actions.length }} actions
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  class="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300 dark:focus-visible:outline-indigo-400"
-                  :disabled="store.mutating"
-                  @click="editingEdge = edge"
-                >
-                  Reconfigure
-                </button>
-              </div>
-
-              <div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
-                <div>
-                  <p class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Triggers</p>
-                  <ul v-if="edge.triggers.length" class="space-y-2">
-                    <li v-for="(trigger, index) in edge.triggers" :key="`${edge.id}-t-${index}`" class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
-                      <p class="font-mono text-xs text-gray-800 dark:text-gray-200">{{ trigger.triggerType || 'unspecified' }}</p>
-                      <p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ formatParams(trigger.parameters) }}</p>
-                    </li>
-                  </ul>
-                  <p v-else class="text-sm text-gray-500 dark:text-gray-400">None</p>
-                </div>
-
-                <div>
-                  <p class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Conditions</p>
-                  <ul v-if="edge.conditions.length" class="space-y-2">
-                    <li v-for="(condition, index) in edge.conditions" :key="`${edge.id}-c-${index}`" class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
-                      <p class="font-mono text-xs text-gray-800 dark:text-gray-200">{{ condition.conditionType || 'unspecified' }}</p>
-                      <p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ formatParams(condition.parameters) }}</p>
-                    </li>
-                  </ul>
-                  <p v-else class="text-sm text-gray-500 dark:text-gray-400">None</p>
-                </div>
-
-                <div>
-                  <p class="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Actions</p>
-                  <ul v-if="edge.actions.length" class="space-y-2">
-                    <li v-for="(action, index) in edge.actions" :key="`${edge.id}-a-${index}`" class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
-                      <p class="font-mono text-xs text-gray-800 dark:text-gray-200">{{ action.actionType || 'unspecified' }}</p>
-                      <p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ formatParams(action.parameters) }}</p>
-                    </li>
-                  </ul>
-                  <p v-else class="text-sm text-gray-500 dark:text-gray-400">None</p>
                 </div>
               </div>
-            </article>
+
+              <article class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h4 class="font-semibold text-gray-900 dark:text-gray-100">{{ segment.node.name || segment.node.id }}</h4>
+                      <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                        {{ segment.node.mode || 'node' }}
+                      </span>
+                      <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                        #{{ idx + 1 }} in chain
+                      </span>
+                    </div>
+                    <p class="mt-1 font-mono text-xs text-gray-400 dark:text-gray-500">{{ segment.node.id }}</p>
+                    <p class="mt-2 break-all rounded-lg bg-gray-50 px-3 py-2 font-mono text-xs text-gray-600 dark:bg-gray-950 dark:text-gray-300">
+                      {{ segment.node.path }}
+                    </p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                      <span
+                        v-for="tag in segment.node.tags"
+                        :key="`${segment.node.id}-${tag}`"
+                        class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                      >
+                        {{ tag }}
+                      </span>
+                      <span v-if="!segment.node.tags.length" class="text-xs text-gray-400 dark:text-gray-500">No tags</span>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      class="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300 dark:focus-visible:outline-indigo-400"
+                      :disabled="store.mutating || saving"
+                      @click="editingNode = segment.node"
+                    >
+                      Reconfigure
+                    </button>
+                    <button
+                      type="button"
+                      class="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:border-red-300 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950 dark:focus-visible:outline-red-400"
+                      :disabled="store.mutating || saving"
+                      @click="removeNodeFromChain(segment.node)"
+                      :title="`Remove ${segment.node.name || segment.node.id}. Nodes with contents cannot be deleted until offloaded.`"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                <p class="mt-3 text-[11px] text-gray-400 dark:text-gray-500">
+                  Note: nodes with contents can't be deleted until the content has been offloaded.
+                </p>
+              </article>
+            </template>
+
+            <div v-if="!config.nodes.length" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-950/30 dark:text-gray-400">
+              No additional nodes configured. Add a node at the end to start a migration chain from anchor.
+            </div>
           </div>
         </section>
+
+
+
+
 
         <details class="mt-6 rounded-xl border border-gray-200 dark:border-gray-800">
           <summary class="cursor-pointer list-none rounded-xl px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:text-gray-200 dark:hover:bg-gray-800 dark:focus-visible:outline-indigo-400">
@@ -379,7 +386,16 @@
           </div>
         </details>
 
-        <NodeEditorModal v-if="showNodeEditor" @close="showNodeEditor = false" />
+        <AnchorPolicyModal
+          v-if="showAnchorPolicyEditor"
+          :policy="config.anchorPolicy"
+          @close="showAnchorPolicyEditor = false"
+        />
+        <NodeEditorModal
+          v-if="nodeModalOpen"
+          :node="editingNode"
+          @close="closeNodeModal"
+        />
         <EdgeEditorModal
           v-if="editingEdge"
           :edge="editingEdge"
@@ -395,6 +411,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import AnchorPolicyModal from '@/components/AnchorPolicyModal.vue';
 import DiskUsageCard from '@/components/DiskUsageCard.vue';
 import EdgeEditorModal from '@/components/EdgeEditorModal.vue';
 import IODirectoryCard from '@/components/IODirectoryCard.vue';
@@ -406,6 +423,7 @@ import type {
   MigrationConfig,
   PipelineConfig,
   PipelineConfigInput,
+  StageConfig,
 } from '@/types/PipelineConfig';
 
 const props = withDefaults(
@@ -417,20 +435,24 @@ const props = withDefaults(
 );
 
 const store = usePipelineStore();
-const { config, configLoading, configError, stagesError, saving, saveError } = storeToRefs(store);
+const { config, configLoading, configError, stagesError, saving, saveError, mutating, mutationError } = storeToRefs(store);
 
 const editing = ref(false);
 const isEditing = computed(() => props.alwaysEditing || editing.value);
 const draft = ref<PipelineConfig | null>(null);
+const showAnchorPolicyEditor = ref(false);
 const showNodeEditor = ref(false);
+const editingNode = ref<StageConfig | null>(null);
 const editingEdge = ref<MigrationConfig | null>(null);
+const migrationMessage = ref<string | null>(null);
+
+const nodeModalOpen = computed(() => showNodeEditor.value || !!editingNode.value);
+function closeNodeModal() { showNodeEditor.value = false; editingNode.value = null; }
 
 /** Stages an edge can connect: root, anchor, and every configured node. */
 const stageOptions = computed(() => {
   if (!config.value) return [];
-
   const { root, anchor, nodes } = config.value;
-
   return [
     { value: 'root', label: `${root.name || 'root'} (root)` },
     { value: 'anchor', label: `${anchor.name || 'anchor'} (anchor)` },
@@ -440,6 +462,206 @@ const stageOptions = computed(() => {
     })),
   ];
 });
+
+type ChainSegment = {
+  node: StageConfig;
+  sourceId: string;
+  sourceLabel: string;
+  edge: MigrationConfig | null;
+};
+
+/**
+ * Build the linear chain stemming from anchor by following edges.
+ * This is the "overlay composition" order the user manages graphically.
+ * Nodes not reachable from anchor are appended at the end so they remain visible.
+ */
+const chainSegments = computed<ChainSegment[]>(() => {
+  const cfg = config.value;
+  if (!cfg) return [];
+
+  const byId = new Map(cfg.nodes.map((n) => [n.id, n]));
+  const edgesFrom = new Map<string, MigrationConfig[]>();
+  for (const e of cfg.edges) {
+    const list = edgesFrom.get(e.source) ?? [];
+    list.push(e);
+    edgesFrom.set(e.source, list);
+  }
+
+  const segments: ChainSegment[] = [];
+  const visited = new Set<string>();
+  let currentId = 'anchor';
+  let currentLabel = cfg.anchor.name || 'anchor';
+
+  // Walk forward following the first outgoing edge to a known node.
+  for (let i = 0; i < cfg.nodes.length + 5; i++) {
+    const outgoing = (edgesFrom.get(currentId) ?? []).filter((e) => byId.has(e.destination) && !visited.has(e.destination));
+    const edge = outgoing[0] ?? null;
+    if (!edge) break;
+    const node = byId.get(edge.destination);
+    if (!node) break;
+    visited.add(node.id);
+    segments.push({ node, sourceId: currentId, sourceLabel: currentLabel, edge });
+    currentId = node.id;
+    currentLabel = node.name || node.id;
+  }
+
+  // Append unreachable nodes so they are still manageable.
+  for (const node of cfg.nodes) {
+    if (visited.has(node.id)) continue;
+    const incoming = cfg.edges.find((e) => e.destination === node.id) ?? null;
+    const sourceId = incoming?.source ?? 'anchor';
+    const sourceLabel = sourceId === 'anchor'
+      ? (cfg.anchor.name || 'anchor')
+      : sourceId === 'root'
+        ? (cfg.root.name || 'root')
+        : (byId.get(sourceId)?.name || sourceId);
+    segments.push({ node, sourceId, sourceLabel, edge: incoming });
+  }
+
+  return segments;
+});
+
+function summarizePolicyItems(items: Array<Record<string, unknown>>, key: string): string {
+  if (!items.length) return 'none';
+  const names = items.map((it) => {
+    const v = it[key];
+    return typeof v === 'string' && v ? v : 'unspecified';
+  });
+  return names.join(', ');
+}
+
+function makeId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  return `${prefix}-${Date.now()}`;
+}
+
+async function persistStructuralChange(mutator: (cfg: PipelineConfig) => void): Promise<boolean> {
+  if (!config.value) return false;
+  store.mutationError = null;
+  const next = cloneConfig(config.value);
+  mutator(next);
+  const saved = await store.saveConfig(toInput(next));
+  return saved != null;
+}
+
+async function addNodeAtEnd() {
+  const cfg = config.value;
+  if (!cfg) return;
+  const last = chainSegments.value.length ? chainSegments.value[chainSegments.value.length - 1].node : null;
+  const sourceId = last ? last.id : 'anchor';
+  const id = makeId('stage');
+  const name = `Stage ${cfg.nodes.length + 1}`;
+  const path = `/opt/pipelinefs/${id}`;
+  const edgeId = makeId('migration');
+
+  await persistStructuralChange((next) => {
+    next.nodes.push({ id, mode: 'stage', name, path, tags: [] });
+    next.edges.push({
+      id: edgeId,
+      source: sourceId,
+      destination: id,
+      triggers: [],
+      conditions: [],
+      actions: [{ actionType: 'demote', parameters: null }],
+    });
+  });
+}
+
+async function insertNodeBefore(targetNodeId: string) {
+  const cfg = config.value;
+  if (!cfg) return;
+  const segment = chainSegments.value.find((s) => s.node.id === targetNodeId);
+  if (!segment) return;
+  const sourceId = segment.sourceId || 'anchor';
+  const newId = makeId('stage');
+  const newName = `Stage ${cfg.nodes.length + 1}`;
+  const newPath = `/opt/pipelinefs/${newId}`;
+
+  await persistStructuralChange((next) => {
+    const targetIdx = next.nodes.findIndex((n) => n.id === targetNodeId);
+    const newNode: StageConfig = { id: newId, mode: 'stage', name: newName, path: newPath, tags: [] };
+    if (targetIdx >= 0) next.nodes.splice(targetIdx, 0, newNode);
+    else next.nodes.push(newNode);
+
+    // Rewire incoming edge (source -> target) to (source -> new), then add (new -> target).
+    const incoming = next.edges.find((e) => e.source === sourceId && e.destination === targetNodeId);
+    if (incoming) {
+      incoming.destination = newId;
+    } else {
+      next.edges.push({
+        id: makeId('migration'),
+        source: sourceId,
+        destination: newId,
+        triggers: [],
+        conditions: [],
+        actions: [{ actionType: 'demote', parameters: null }],
+      });
+    }
+
+    next.edges.push({
+      id: makeId('migration'),
+      source: newId,
+      destination: targetNodeId,
+      triggers: [],
+      conditions: [],
+      actions: [{ actionType: 'demote', parameters: null }],
+    });
+  });
+}
+
+async function createEdgeForSegment(segment: ChainSegment) {
+  await persistStructuralChange((next) => {
+    const exists = next.edges.some((e) => e.source === segment.sourceId && e.destination === segment.node.id);
+    if (exists) return;
+    next.edges.push({
+      id: makeId('migration'),
+      source: segment.sourceId,
+      destination: segment.node.id,
+      triggers: [],
+      conditions: [],
+      actions: [{ actionType: 'demote', parameters: null }],
+    });
+  });
+}
+
+async function removeNodeFromChain(node: StageConfig) {
+  const cfg = config.value;
+  if (!cfg) return;
+  const label = node.name || node.id;
+  const confirmed = window.confirm(
+    `Remove node "${label}"?\n\nThis will also remove/relink edges around it. Nodes with contents can't be deleted until the content has been offloaded. If the node still has content, the server may reject this operation.`
+  );
+  if (!confirmed) return;
+
+  await persistStructuralChange((next) => {
+    const incoming = next.edges.filter((e) => e.destination === node.id);
+    const outgoing = next.edges.filter((e) => e.source === node.id);
+
+    // Remove edges touching the node.
+    next.edges = next.edges.filter((e) => e.source !== node.id && e.destination !== node.id);
+
+    // Relink: connect each incoming source to each outgoing destination if missing.
+    for (const ie of incoming) {
+      for (const oe of outgoing) {
+        if (ie.source === oe.destination) continue;
+        const exists = next.edges.some((e) => e.source === ie.source && e.destination === oe.destination);
+        if (!exists) {
+          next.edges.push({
+            id: makeId('migration'),
+            source: ie.source,
+            destination: oe.destination,
+            triggers: oe.triggers ?? [],
+            conditions: oe.conditions ?? [],
+            actions: oe.actions ?? [],
+          });
+        }
+      }
+    }
+
+    // Remove the node itself.
+    next.nodes = next.nodes.filter((n) => n.id !== node.id);
+  });
+}
 
 /** True when the draft differs from the last loaded server configuration. */
 const isModified = computed(() => {
@@ -481,11 +703,20 @@ function formatError(error: unknown): string {
   }
 }
 
+async function runEdgeMigration(edgeId: string, sourceLabel: string, destLabel: string) {
+  migrationMessage.value = null;
+  const ok = window.confirm(
+    `Run migration now for ${sourceLabel} → ${destLabel}?\n\nThis will copy contents from source to destination, verify, then empty the source (root files changed during copy are skipped). Triggers/rules are bypassed.`
+  );
+  if (!ok) return;
+  const result = await store.runMigration(edgeId);
+  if (result) {
+    migrationMessage.value = `Migration ${result.source} → ${result.destination}: copied ${result.copiedFiles} files, ${result.copiedDirs} dirs, ${result.tombstonesCopied} tombstones copied, ${result.tombstonesRemoved} tombstones removed, ${result.sourceEntriesRemoved} source entries removed, ${result.skippedChanged} changed files skipped.${result.errors?.length ? ` Errors: ${result.errors.join('; ')}` : ''}`;
+  }
+}
+
 async function loadAll() {
   await Promise.allSettled([store.loadConfig(), store.loadStages()]);
-
-  // Reloading is user-initiated, so it is safe to replace the always-open
-  // draft with the freshly loaded configuration.
   if (props.alwaysEditing && config.value) {
     saveError.value = null;
     draft.value = cloneConfig(config.value);
@@ -501,22 +732,18 @@ function startEditing() {
 
 function discardChanges() {
   saveError.value = null;
-
   if (props.alwaysEditing) {
     draft.value = config.value ? cloneConfig(config.value) : null;
     return;
   }
-
   draft.value = null;
   editing.value = false;
 }
 
 async function saveConfiguration() {
   if (!draft.value) return;
-
   const saved = await store.saveConfig(toInput(draft.value));
   if (!saved) return;
-
   if (props.alwaysEditing) {
     draft.value = cloneConfig(saved);
   } else {

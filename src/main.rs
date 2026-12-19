@@ -1,6 +1,7 @@
 // Import the config module
 mod config;
 mod graphql;
+mod migration;
 mod payloads;
 mod services;
 mod router;

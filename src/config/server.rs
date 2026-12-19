@@ -10,6 +10,8 @@ pub const DEFAULT_CORS_ORIGINS: &[&str] = &[
     "http://127.0.0.1:5173",
 ];
 
+pub const DEFAULT_MIGRATION_LOCK_TIMEOUT_SECS: u64 = 600;
+
 #[derive(
     Debug,
     Clone,
@@ -25,6 +27,10 @@ pub struct ServerConfig {
     /// An explicitly empty list disables cross-origin requests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cors_origins: Option<Vec<String>>,
+    /// Timeout (seconds) for per-node migration locks. Owners may extend while
+    /// running; expired locks are reclaimable. Defaults to 10 minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration_lock_timeout_secs: Option<u64>,
 }
 
 impl ServerConfig {
@@ -35,6 +41,12 @@ impl ServerConfig {
             None => DEFAULT_CORS_ORIGINS.iter().map(|o| o.to_string()).collect(),
         }
     }
+
+    pub fn migration_lock_timeout(&self) -> u64 {
+        self.migration_lock_timeout_secs
+            .filter(|s| *s > 0)
+            .unwrap_or(DEFAULT_MIGRATION_LOCK_TIMEOUT_SECS)
+    }
 }
 
 impl Default for ServerConfig {
@@ -42,6 +54,7 @@ impl Default for ServerConfig {
         Self {
             port: None,
             cors_origins: None,
+            migration_lock_timeout_secs: None,
         }
     }
 }

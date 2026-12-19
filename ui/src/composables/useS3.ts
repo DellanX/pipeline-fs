@@ -86,12 +86,16 @@ function parseListXml(xmlText: string, prefix: string): S3Entry[] {
   return entries;
 }
 
-export async function listS3(prefix = '', bucket = DEFAULT_BUCKET): Promise<S3Entry[]> {
+export async function listS3(
+  prefix = '',
+  bucket = DEFAULT_BUCKET,
+  opts?: { delimiter?: string; recursive?: boolean },
+): Promise<S3Entry[]> {
   const cleanPrefix = normalizePrefix(prefix);
-  const params = new URLSearchParams({ 'list-type': '2', delimiter: '/' });
+  const delimiter = opts?.recursive ? '' : (opts?.delimiter ?? '/');
+  const params = new URLSearchParams({ 'list-type': '2' });
+  if (delimiter) params.set('delimiter', delimiter);
   if (cleanPrefix) params.set('prefix', cleanPrefix.endsWith('/') ? cleanPrefix : `${cleanPrefix}/`);
-  // For root listing, some S3 impls want no prefix; we want top-level.
-  // But when browsing a folder, prefix should end with '/'.
   const url = `${S3_BASE}/${encodeURIComponent(bucket)}?${params.toString()}`;
   const res = await fetch(url);
   if (!res.ok) {
@@ -100,7 +104,28 @@ export async function listS3(prefix = '', bucket = DEFAULT_BUCKET): Promise<S3En
   }
   const xml = await res.text();
   const effectivePrefix = cleanPrefix ? (cleanPrefix.endsWith('/') ? cleanPrefix : `${cleanPrefix}/`) : '';
-  return parseListXml(xml, effectivePrefix);
+  const entries = parseListXml(xml, effectivePrefix);
+  // For recursive (no delimiter) listings, CommonPrefixes won't appear; entries are files.
+  return entries;
+}
+
+export async function getS3Object(key: string, bucket = DEFAULT_BUCKET): Promise<Blob> {
+  const url = downloadS3Url(key, bucket);
+  const res = await fetch(url);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Download failed (${res.status})${text ? `: ${text.slice(0, 200)}` : ''}`);
+  }
+  return await res.blob();
+}
+
+export async function putS3Object(key: string, body: Blob | Uint8Array | string, bucket = DEFAULT_BUCKET): Promise<void> {
+  const url = `${S3_BASE}/${encodeURIComponent(bucket)}/${encodeKey(normalizePrefix(key))}`;
+  const res = await fetch(url, { method: 'PUT', body: body as any });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Put failed (${res.status})${text ? `: ${text.slice(0, 200)}` : ''}`);
+  }
 }
 
 export async function uploadS3(file: File, prefix = '', bucket = DEFAULT_BUCKET): Promise<void> {

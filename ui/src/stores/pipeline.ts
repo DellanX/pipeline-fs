@@ -4,10 +4,13 @@ import { useQueryCache } from '@pinia/colada';
 import {
   CreateStageDocument,
   DeleteMigrationDocument,
+  DeleteStageDocument,
+  RunMigrationDocument,
   UpdateConfigDocument,
   UpdateMigrationDocument,
+  UpdateStageDocument,
 } from '@/graphql/generated/graphql';
-import type { MigrationConfigInput, StageData } from '@/graphql/generated/graphql';
+import type { MigrationConfigInput, StageConfigInput, StageData } from '@/graphql/generated/graphql';
 import { graphqlClient } from '@/graphql/client';
 import type { PipelineConfig, PipelineConfigInput } from '@/types/PipelineConfig';
 import { useConfigQuery } from '@/data/config-query';
@@ -64,11 +67,45 @@ export const usePipelineStore = defineStore('pipeline', () => {
   const createNode = (input: StageData) =>
     runMutation(() => graphqlClient.request(CreateStageDocument, { input }));
 
+  const updateNode = (input: StageConfigInput) =>
+    runMutation(() => graphqlClient.request(UpdateStageDocument, { input }));
+
+  const deleteNode = (id: string) =>
+    runMutation(() => graphqlClient.request(DeleteStageDocument, { input: id }));
+
   const updateEdge = (input: MigrationConfigInput) =>
     runMutation(() => graphqlClient.request(UpdateMigrationDocument, { input }));
 
   const deleteEdge = (id: string) =>
     runMutation(() => graphqlClient.request(DeleteMigrationDocument, { input: id }));
+
+  const runMigration = async (edgeId: string) => {
+    mutating.value = true;
+    mutationError.value = null;
+    try {
+      const result = await graphqlClient.request(RunMigrationDocument, { edgeId });
+      await queryCache.invalidateQueries({ key: ['config'] }).catch(() => undefined);
+      await queryCache.invalidateQueries({ key: ['stages'] }).catch(() => undefined);
+      return result.runMigration;
+    } catch (error) {
+      mutationError.value = errorMessage(error);
+      return null;
+    } finally {
+      mutating.value = false;
+    }
+  };
+
+  /**
+   * Updates only the anchor policy (root->anchor fixed edge) by saving the
+   * full config with the new policy. Uses saveConfig so no extra GraphQL doc
+   * is required.
+   */
+  const updateAnchorPolicy = async (anchorPolicy: PipelineConfig['anchorPolicy']): Promise<boolean> => {
+    const current = config.data.value;
+    if (!current) return false;
+    const result = await saveConfig({ ...(JSON.parse(JSON.stringify(current)) as PipelineConfigInput), anchorPolicy: JSON.parse(JSON.stringify(anchorPolicy)) });
+    return result != null;
+  };
 
   /**
    * Persists the complete pipeline configuration through the `updateConfig`
@@ -110,7 +147,11 @@ export const usePipelineStore = defineStore('pipeline', () => {
     loadStages,
     saveConfig,
     createNode,
+    updateNode,
+    deleteNode,
     updateEdge,
     deleteEdge,
+    runMigration,
+    updateAnchorPolicy,
   };
 });
